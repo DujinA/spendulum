@@ -24,6 +24,7 @@ func newService(repo *fakeRepo) *entry.Service {
 func newServiceWithVendors(repo *fakeRepo, vendors *fakeVendors) *entry.Service {
 	return entry.NewService(entry.Deps{
 		Repo:     repo,
+		Keys:     repo,
 		Vendors:  vendors,
 		Tx:       fakeTx{},
 		Settings: fakeSettings{settings.Settings{PrimaryCurrency: "RSD", TimeZone: "Europe/Belgrade"}},
@@ -423,6 +424,8 @@ func (f *fakeRepo) Restore(_ context.Context, _ uuid.UUID, id uuid.UUID) error {
 
 	return nil
 }
+
+func (f *fakeRepo) ReplaceVendor(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error { return nil }
 
 func (f *fakeRepo) EarliestEntryDate(context.Context) (time.Time, bool, error) {
 	return time.Time{}, false, nil

@@ -140,8 +140,9 @@ type EntryPage struct {
 // Kind defines model for Kind.
 type Kind string
 
-// LatestUse The category and currency of the vendor's latest entry of the requested
-// kind, latest by entry date, then creation time. Absent when it has none.
+// LatestUse The category and currency of the vendor's latest entry, of the
+// requested kind when there is one, latest by entry date, then creation
+// time. Absent when it has none, and in the answer to a change.
 type LatestUse struct {
 	CategoryId   openapi_types.UUID `json:"categoryId"`
 	CategoryName string             `json:"categoryName"`
@@ -215,16 +216,27 @@ type Settings struct {
 
 // Vendor defines model for Vendor.
 type Vendor struct {
-	Archived bool               `json:"archived"`
-	Id       openapi_types.UUID `json:"id"`
+	// Archived Left out of the Vendor sheet's list, still on its entries.
+	Archived bool `json:"archived"`
 
-	// Latest The category and currency of the vendor's latest entry of the requested
-	// kind, latest by entry date, then creation time. Absent when it has none.
+	// EntryCount The number of the user's entries of either kind with this vendor, deleted ones included; a merge moves them all, and while there is one the vendor cannot be deleted.
+	EntryCount int                `json:"entryCount"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// Latest The category and currency of the vendor's latest entry, of the
+	// requested kind when there is one, latest by entry date, then creation
+	// time. Absent when it has none, and in the answer to a change.
 	Latest *LatestUse `json:"latest,omitempty"`
 	Name   string     `json:"name"`
 
-	// UseCount The number of the user's entries of the requested kind with this vendor.
+	// UseCount The number of the user's entries with this vendor, deleted ones not counted; of the requested kind when there is one.
 	UseCount int `json:"useCount"`
+}
+
+// VendorChange defines model for VendorChange.
+type VendorChange struct {
+	Archived *bool   `json:"archived,omitempty"`
+	Name     *string `json:"name,omitempty"`
 }
 
 // VendorMatches defines model for VendorMatches.
@@ -232,6 +244,31 @@ type VendorMatches struct {
 	Match       *Vendor  `json:"match,omitempty"`
 	NearMatches []Vendor `json:"nearMatches"`
 	Vendors     []Vendor `json:"vendors"`
+}
+
+// VendorMerge defines model for VendorMerge.
+type VendorMerge struct {
+	// SurvivorId The vendor that takes the entries.
+	SurvivorId openapi_types.UUID `json:"survivorId"`
+}
+
+// VendorNameTaken A problem details object naming the vendor that has the name's key.
+type VendorNameTaken struct {
+	// Detail A human-readable explanation of this occurrence.
+	Detail *string `json:"detail,omitempty"`
+
+	// Instance A URI reference that identifies this occurrence.
+	Instance *string `json:"instance,omitempty"`
+
+	// Status The HTTP status code.
+	Status int `json:"status"`
+
+	// Title A short, human-readable summary of the problem type.
+	Title string `json:"title"`
+
+	// Type A URI reference that identifies the problem type.
+	Type   *string `json:"type,omitempty"`
+	Vendor Vendor  `json:"vendor"`
 }
 
 // IdempotencyKey defines model for IdempotencyKey.
@@ -284,11 +321,14 @@ type CreateEntryParams struct {
 
 // ListVendorsParams defines parameters for ListVendors.
 type ListVendorsParams struct {
-	// Kind The kind of the entry being recorded; use counts and the latest entry are of this kind.
-	Kind Kind `form:"kind" json:"kind"`
+	// Kind The kind of the entry being recorded; use counts and the latest entry are of this kind. Without it, entries of either kind count.
+	Kind *Kind `form:"kind,omitempty" json:"kind,omitempty"`
 
-	// Name The name typed in the Vendor sheet.
+	// Name The name typed in the search box.
 	Name *string `form:"name,omitempty" json:"name,omitempty"`
+
+	// IncludeArchived Also list archived vendors in `vendors`.
+	IncludeArchived *bool `form:"includeArchived,omitempty" json:"includeArchived,omitempty"`
 }
 
 // CreateCategoryJSONRequestBody defines body for CreateCategory for application/json ContentType.
@@ -308,6 +348,12 @@ type UpdateEntryJSONRequestBody = EntryChange
 
 // CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
 type CreateSessionJSONRequestBody = Credentials
+
+// UpdateVendorJSONRequestBody defines body for UpdateVendor for application/json ContentType.
+type UpdateVendorJSONRequestBody = VendorChange
+
+// MergeVendorJSONRequestBody defines body for MergeVendor for application/json ContentType.
+type MergeVendorJSONRequestBody = VendorMerge
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -359,9 +405,18 @@ type ServerInterface interface {
 	// GetSettings The user's settings
 	// (GET /api/settings)
 	GetSettings(w http.ResponseWriter, r *http.Request)
-	// ListVendors The vendors the Vendor sheet offers
+	// ListVendors List vendors
 	// (GET /api/vendors)
 	ListVendors(w http.ResponseWriter, r *http.Request, params ListVendorsParams)
+	// DeleteVendor Delete a vendor that has no entries
+	// (DELETE /api/vendors/{id})
+	DeleteVendor(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateVendor Rename, archive or unarchive a vendor
+	// (PATCH /api/vendors/{id})
+	UpdateVendor(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// MergeVendor Merge a vendor into another
+	// (POST /api/vendors/{id}/merge)
+	MergeVendor(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
@@ -797,9 +852,9 @@ func (siw *ServerInterfaceWrapper) ListVendors(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListVendorsParams
 
-	// ------------- Required query parameter "kind" -------------
+	// ------------- Optional query parameter "kind" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
@@ -823,8 +878,99 @@ func (siw *ServerInterfaceWrapper) ListVendors(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// ------------- Optional query parameter "includeArchived" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "includeArchived", r.URL.Query(), &params.IncludeArchived, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "includeArchived"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "includeArchived", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListVendors(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteVendor operation middleware
+func (siw *ServerInterfaceWrapper) DeleteVendor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteVendor(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateVendor operation middleware
+func (siw *ServerInterfaceWrapper) UpdateVendor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateVendor(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MergeVendor operation middleware
+func (siw *ServerInterfaceWrapper) MergeVendor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MergeVendor(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -992,6 +1138,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/categories/{id}", wrapper.DeleteCategory)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/categories/{id}", wrapper.UpdateCategory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/vendors", wrapper.ListVendors)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/vendors/{id}", wrapper.DeleteVendor)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/vendors/{id}", wrapper.UpdateVendor)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/vendors/{id}/merge", wrapper.MergeVendor)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/currencies", wrapper.ListCurrencies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries", wrapper.ListEntries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/entries", wrapper.CreateEntry)
@@ -2243,6 +2392,316 @@ func (response ListVendors401ApplicationProblemPlusJSONResponse) VisitListVendor
 	return err
 }
 
+type DeleteVendorRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteVendorResponseObject interface {
+	VisitDeleteVendorResponse(w http.ResponseWriter) error
+}
+
+type DeleteVendor204Response struct {
+}
+
+func (response DeleteVendor204Response) VisitDeleteVendorResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteVendor400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteVendor400ApplicationProblemPlusJSONResponse) VisitDeleteVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteVendor401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteVendor401ApplicationProblemPlusJSONResponse) VisitDeleteVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteVendor404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteVendor404ApplicationProblemPlusJSONResponse) VisitDeleteVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteVendor409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteVendor409ApplicationProblemPlusJSONResponse) VisitDeleteVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteVendor415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteVendor415ApplicationProblemPlusJSONResponse) VisitDeleteVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVendorRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UpdateVendorJSONRequestBody
+}
+
+type UpdateVendorResponseObject interface {
+	VisitUpdateVendorResponse(w http.ResponseWriter) error
+}
+
+type UpdateVendor200JSONResponse Vendor
+
+func (response UpdateVendor200JSONResponse) VisitUpdateVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVendor400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateVendor400ApplicationProblemPlusJSONResponse) VisitUpdateVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVendor401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateVendor401ApplicationProblemPlusJSONResponse) VisitUpdateVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVendor404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateVendor404ApplicationProblemPlusJSONResponse) VisitUpdateVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVendor409ApplicationProblemPlusJSONResponse VendorNameTaken
+
+func (response UpdateVendor409ApplicationProblemPlusJSONResponse) VisitUpdateVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVendor415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateVendor415ApplicationProblemPlusJSONResponse) VisitUpdateVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVendor422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableContentApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateVendor422ApplicationProblemPlusJSONResponse) VisitUpdateVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeVendorRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *MergeVendorJSONRequestBody
+}
+
+type MergeVendorResponseObject interface {
+	VisitMergeVendorResponse(w http.ResponseWriter) error
+}
+
+type MergeVendor204Response struct {
+}
+
+func (response MergeVendor204Response) VisitMergeVendorResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type MergeVendor400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response MergeVendor400ApplicationProblemPlusJSONResponse) VisitMergeVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeVendor401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response MergeVendor401ApplicationProblemPlusJSONResponse) VisitMergeVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeVendor404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response MergeVendor404ApplicationProblemPlusJSONResponse) VisitMergeVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeVendor415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response MergeVendor415ApplicationProblemPlusJSONResponse) VisitMergeVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeVendor422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableContentApplicationProblemPlusJSONResponse
+}
+
+func (response MergeVendor422ApplicationProblemPlusJSONResponse) VisitMergeVendorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHealthzRequestObject struct {
 }
 
@@ -2349,9 +2808,18 @@ type StrictServerInterface interface {
 	// GetSettings The user's settings
 	// (GET /api/settings)
 	GetSettings(ctx context.Context, request GetSettingsRequestObject) (GetSettingsResponseObject, error)
-	// ListVendors The vendors the Vendor sheet offers
+	// ListVendors List vendors
 	// (GET /api/vendors)
 	ListVendors(ctx context.Context, request ListVendorsRequestObject) (ListVendorsResponseObject, error)
+	// DeleteVendor Delete a vendor that has no entries
+	// (DELETE /api/vendors/{id})
+	DeleteVendor(ctx context.Context, request DeleteVendorRequestObject) (DeleteVendorResponseObject, error)
+	// UpdateVendor Rename, archive or unarchive a vendor
+	// (PATCH /api/vendors/{id})
+	UpdateVendor(ctx context.Context, request UpdateVendorRequestObject) (UpdateVendorResponseObject, error)
+	// MergeVendor Merge a vendor into another
+	// (POST /api/vendors/{id}/merge)
+	MergeVendor(ctx context.Context, request MergeVendorRequestObject) (MergeVendorResponseObject, error)
 	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
@@ -2864,6 +3332,98 @@ func (sh *strictHandler) ListVendors(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListVendorsResponseObject); ok {
 		if err := validResponse.VisitListVendorsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteVendor operation middleware
+func (sh *strictHandler) DeleteVendor(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteVendorRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteVendor(ctx, request.(DeleteVendorRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteVendor")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteVendorResponseObject); ok {
+		if err := validResponse.VisitDeleteVendorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateVendor operation middleware
+func (sh *strictHandler) UpdateVendor(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UpdateVendorRequestObject
+
+	request.Id = id
+
+	var body UpdateVendorJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateVendor(ctx, request.(UpdateVendorRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateVendor")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateVendorResponseObject); ok {
+		if err := validResponse.VisitUpdateVendorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MergeVendor operation middleware
+func (sh *strictHandler) MergeVendor(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request MergeVendorRequestObject
+
+	request.Id = id
+
+	var body MergeVendorJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MergeVendor(ctx, request.(MergeVendorRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MergeVendor")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MergeVendorResponseObject); ok {
+		if err := validResponse.VisitMergeVendorResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

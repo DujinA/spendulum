@@ -41,6 +41,19 @@ func (f fixture) use(t *testing.T, userID uuid.UUID, name string) uuid.UUID {
 	return id
 }
 
+func (f fixture) archive(t *testing.T, userID, id uuid.UUID) error {
+	t.Helper()
+
+	v, err := f.repo.Get(t.Context(), userID, id)
+	if err != nil {
+		return err
+	}
+
+	v.Archived = true
+
+	return f.repo.Update(t.Context(), userID, v)
+}
+
 func (f fixture) list(t *testing.T, userID uuid.UUID, kind category.Kind) map[string]vendors.Vendor {
 	t.Helper()
 
@@ -118,8 +131,8 @@ func TestUseUnarchivesTheVendorWithTheKey(t *testing.T) {
 	user := dbtest.NewUser(t, f.d.Queries())
 	knjizara := f.use(t, user, "Stara Knjižara")
 
-	if err := f.repo.Archive(t.Context(), user, knjizara); err != nil {
-		t.Fatalf("Archive: %v", err)
+	if err := f.archive(t, user, knjizara); err != nil {
+		t.Fatalf("archive: %v", err)
 	}
 
 	if !f.list(t, user, category.Expense)["Stara Knjižara"].Archived {
@@ -168,6 +181,28 @@ func TestListCountsEntriesOfTheKindAndTakesTheLatestByEntryDateThenCreationTime(
 	}
 }
 
+func TestListWithoutAKindCountsEntriesOfEitherKindAndEveryEntryDeletedOnesToo(t *testing.T) {
+	f := newFixture(t)
+	user := dbtest.NewUser(t, f.d.Queries())
+	groceries := f.category(t, user, category.Expense, "Groceries")
+	gifts := f.category(t, user, category.Income, "Gifts")
+	maxi := f.use(t, user, "Maxi")
+	at := func(hour int) time.Time { return time.Date(2026, 3, 5, hour, 0, 0, 0, time.UTC) }
+
+	f.entry(t, user, fakeEntry{category.Expense, groceries, maxi, "RSD", "2026-03-01", at(8)})
+	f.entry(t, user, fakeEntry{category.Income, gifts, maxi, "EUR", "2026-03-02", at(9)})
+	deleted := f.entry(t, user, fakeEntry{category.Expense, groceries, maxi, "RSD", "2026-03-03", at(10)})
+
+	if err := entry.NewPostgres(f.d.Queries()).Delete(t.Context(), user, deleted, at(11)); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	want := vendors.LatestUse{CategoryID: gifts, CategoryName: "Gifts", Currency: "EUR"}
+	if got := f.list(t, user, "")["Maxi"]; got.UseCount != 2 || got.EntryCount != 3 || got.Latest == nil || *got.Latest != want {
+		t.Errorf("Maxi of either kind = %+v (latest %+v), want 2 uses, 3 entries with the deleted one, latest %+v", got, got.Latest, want)
+	}
+}
+
 func TestADeletedEntryNeitherCountsAsAUseNorIsTheLatest(t *testing.T) {
 	f := newFixture(t)
 	user := dbtest.NewUser(t, f.d.Queries())
@@ -194,16 +229,16 @@ func TestOneUserNeverSeesNorChangesAnotherUsersVendors(t *testing.T) {
 	a, b := dbtest.NewUser(t, f.d.Queries()), dbtest.NewUser(t, f.d.Queries())
 	aMaxi := f.use(t, a, "Maxi")
 
-	if err := f.repo.Archive(t.Context(), b, aMaxi); !errors.Is(err, vendors.ErrNotFound) {
-		t.Errorf("B's Archive of A's vendor = %v, want ErrNotFound", err)
+	if err := f.archive(t, b, aMaxi); !errors.Is(err, vendors.ErrNotFound) {
+		t.Errorf("B's archive of A's vendor = %v, want ErrNotFound", err)
 	}
 
 	if got := f.list(t, b, category.Expense); len(got) != 0 {
 		t.Errorf("B lists %+v, want none of A's vendors", got)
 	}
 
-	if err := f.repo.Archive(t.Context(), a, aMaxi); err != nil {
-		t.Fatalf("Archive: %v", err)
+	if err := f.archive(t, a, aMaxi); err != nil {
+		t.Fatalf("archive: %v", err)
 	}
 
 	if bMaxi := f.use(t, b, "Maxi"); bMaxi == aMaxi {
@@ -212,5 +247,34 @@ func TestOneUserNeverSeesNorChangesAnotherUsersVendors(t *testing.T) {
 
 	if got := f.list(t, a, category.Expense); len(got) != 1 || !got["Maxi"].Archived || got["Maxi"].ID != aMaxi {
 		t.Errorf("A lists %+v, want only A's Maxi, still archived", got)
+	}
+}
+
+func TestOneUserNeverReadsRenamesNorDeletesAnotherUsersVendor(t *testing.T) {
+	f := newFixture(t)
+	a, b := dbtest.NewUser(t, f.d.Queries()), dbtest.NewUser(t, f.d.Queries())
+	groceries := f.category(t, a, category.Expense, "Groceries")
+	aMaxi := f.use(t, a, "Maxi")
+	f.entry(t, a, fakeEntry{category.Expense, groceries, aMaxi, "RSD", "2026-03-01", time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)})
+
+	if _, err := f.repo.Get(t.Context(), b, aMaxi); !errors.Is(err, vendors.ErrNotFound) {
+		t.Errorf("B's Get of A's vendor = %v, want ErrNotFound", err)
+	}
+
+	if _, err := f.repo.ByKey(t.Context(), b, "maxi"); !errors.Is(err, vendors.ErrNotFound) {
+		t.Errorf("B's ByKey of A's key = %v, want ErrNotFound", err)
+	}
+
+	renamed := vendors.Vendor{ID: aMaxi, Name: "Mine now", Key: namekey.Of("Mine now")}
+	if err := f.repo.Update(t.Context(), b, renamed); !errors.Is(err, vendors.ErrNotFound) {
+		t.Errorf("B's Update of A's vendor = %v, want ErrNotFound", err)
+	}
+
+	if err := f.repo.Delete(t.Context(), b, aMaxi); !errors.Is(err, vendors.ErrNotFound) {
+		t.Errorf("B's Delete of A's vendor = %v, want ErrNotFound", err)
+	}
+
+	if got, err := f.repo.Get(t.Context(), a, aMaxi); err != nil || got.Name != "Maxi" || got.UseCount != 1 {
+		t.Errorf("A's Get = %+v, %v; want Maxi unchanged with its 1 entry", got, err)
 	}
 }

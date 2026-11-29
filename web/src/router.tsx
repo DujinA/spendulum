@@ -13,6 +13,7 @@ import { allCategoriesQuery } from "@/api/categories";
 import { ApiError, type ApiClient } from "@/api/client";
 import { categoriesQuery, currenciesQuery, entriesQuery, entryQuery, settingsQuery, type Entry } from "@/api/entries";
 import { sessionQuery } from "@/api/session";
+import { allVendorsQuery } from "@/api/vendors";
 import { AppShell } from "@/components/app-shell";
 import { CategoriesScreen } from "@/routes/categories";
 import { EditEntryScreen } from "@/routes/edit-entry";
@@ -21,6 +22,7 @@ import { LoginScreen } from "@/routes/login";
 import { MoreScreen } from "@/routes/more";
 import { NewEntryScreen } from "@/routes/new-entry";
 import { Placeholder } from "@/routes/placeholder";
+import { VendorsScreen } from "@/routes/vendors";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -150,6 +152,27 @@ const categoriesRoute = createRoute({
   loader: ({ context: { queryClient, api } }) => queryClient.query(allCategoriesQuery(api)),
 });
 
+export interface VendorsSearch {
+  q?: string;
+}
+
+function vendorsSearch(search: Record<string, unknown>): VendorsSearch {
+  return typeof search.q === "string" && search.q !== "" ? { q: search.q } : {};
+}
+
+const vendorsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/more/vendors",
+  validateSearch: vendorsSearch,
+  // Not loaderDeps: a new q would remount the screen on every typed letter.
+  loader: ({ context: { queryClient, api }, location }) =>
+    queryClient.query(allVendorsQuery(api, vendorsSearch(location.search).q?.trim() ?? "")),
+  component: function Vendors(): ReactNode {
+    const { q }: VendorsSearch = vendorsRoute.useSearch();
+    return <VendorsScreen initialName={q ?? ""} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
@@ -159,6 +182,7 @@ const routeTree = rootRoute.addChildren([
     newEntryRoute,
     createRoute({ getParentRoute: () => appRoute, path: "/more", component: MoreScreen }),
     categoriesRoute,
+    vendorsRoute,
   ]),
 ]);
 

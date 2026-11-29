@@ -433,3 +433,50 @@ func assertIDs(t *testing.T, got []entry.Entry, want []uuid.UUID) {
 		}
 	}
 }
+
+func TestReplaceVendorMovesEveryEntryOfTheVendorDeletedOnesTooButNeverAnotherUsers(t *testing.T) {
+	f := newFixture(t)
+	a, b := dbtest.NewUser(t, f.d.Queries()), dbtest.NewUser(t, f.d.Queries())
+	groceries := f.category(t, a, category.Expense, "Groceries")
+	maxy, maxi, bLidl := f.vendor(t, a, "Maxy"), f.vendor(t, a, "Maxi"), f.vendor(t, b, "Lidl")
+	withMaxy := func() uuid.UUID {
+		t.Helper()
+
+		e := entry.Entry{
+			ID: uuid.Must(uuid.NewV7()), Kind: category.Expense, Amount: 1000, Currency: "RSD", VendorID: maxy,
+			CategoryID: groceries, EntryDate: day(t, "2026-03-02"), CreatedAt: time.Now(),
+		}
+		if err := f.repo.Create(t.Context(), a, e); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+
+		return e.ID
+	}
+	live, gone := withMaxy(), withMaxy()
+
+	if err := f.repo.Delete(t.Context(), a, gone, time.Now()); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	if err := f.repo.ReplaceVendor(t.Context(), b, maxy, bLidl); err != nil {
+		t.Errorf("B's ReplaceVendor of A's vendor = %v, want nothing moved and no error", err)
+	}
+
+	if got, err := f.repo.Get(t.Context(), a, live); err != nil || got.VendorID != maxy {
+		t.Fatalf("A's entry after B's ReplaceVendor = %+v, %v; want it still on Maxy", got, err)
+	}
+
+	if err := f.repo.ReplaceVendor(t.Context(), a, maxy, maxi); err != nil {
+		t.Fatalf("ReplaceVendor: %v", err)
+	}
+
+	if err := f.repo.Restore(t.Context(), a, gone); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+
+	for _, id := range []uuid.UUID{live, gone} {
+		if got, err := f.repo.Get(t.Context(), a, id); err != nil || got.VendorID != maxi || got.VendorName != "Maxi" {
+			t.Errorf("entry %v = %+v, %v; want it moved to Maxi", id, got, err)
+		}
+	}
+}

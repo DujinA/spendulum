@@ -76,6 +76,14 @@ func (p *Postgres) Restore(ctx context.Context, userID, id uuid.UUID) error {
 	return changedOne(n, err, "restore")
 }
 
+func (p *Postgres) ReplaceVendor(ctx context.Context, userID, from, to uuid.UUID) error {
+	if err := p.q.ReplaceEntriesVendor(ctx, gen.ReplaceEntriesVendorParams{UserID: userID, FromID: from, ToID: to}); err != nil {
+		return fmt.Errorf("entry: replace vendor: %w", err)
+	}
+
+	return nil
+}
+
 // changedOne answers ErrNotFound when the statement changed none of the user's entries.
 func changedOne(n int64, err error, action string) error {
 	switch {

@@ -320,6 +320,21 @@ func (q *Queries) IdempotencyKey(ctx context.Context, arg IdempotencyKeyParams) 
 	return i, err
 }
 
+const replaceEntriesVendor = `-- name: ReplaceEntriesVendor :exec
+UPDATE entries SET vendor_id = $1::uuid WHERE user_id = $2 AND vendor_id = $3::uuid
+`
+
+type ReplaceEntriesVendorParams struct {
+	ToID   uuid.UUID
+	UserID uuid.UUID
+	FromID uuid.UUID
+}
+
+func (q *Queries) ReplaceEntriesVendor(ctx context.Context, arg ReplaceEntriesVendorParams) error {
+	_, err := q.db.Exec(ctx, replaceEntriesVendor, arg.ToID, arg.UserID, arg.FromID)
+	return err
+}
+
 const restoreEntry = `-- name: RestoreEntry :execrows
 UPDATE entries SET deleted_at = NULL WHERE user_id = $1 AND id = $2
 `

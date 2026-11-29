@@ -91,9 +91,11 @@ export interface FakeEntriesOptions {
 
 let nextVendorId = 1;
 
+// Without an entryCount, the vendor has no deleted entries.
 export function fakeVendor(fields: Partial<Vendor> & Pick<Vendor, "name">): Vendor {
   const id = `0195f3a2-0000-7000-8000-${String(nextVendorId++).padStart(12, "0")}`;
-  return { id, archived: false, useCount: 0, ...fields };
+  const useCount = fields.useCount ?? 0;
+  return { id, archived: false, useCount, entryCount: useCount, ...fields };
 }
 
 export interface CreateRequest {
@@ -412,6 +414,101 @@ export function fakeCategoriesApi({
       }
       const ordered = body.ids.map((id) => state.categories.find((c) => c.id === id)).filter((c) => c !== undefined);
       state.categories = [...state.categories.filter((c) => c.kind !== body.kind), ...ordered];
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+
+  return state;
+}
+
+type VendorChange = components["schemas"]["VendorChange"];
+type VendorMerge = components["schemas"]["VendorMerge"];
+type VendorNameTaken = components["schemas"]["VendorNameTaken"];
+
+export interface FakeVendorsOptions {
+  // Each vendor with its use count of either kind.
+  vendors?: Vendor[];
+}
+
+// A fake vendors API that keeps its own state, for More → Vendors and the Vendor sheet; use counts ignore the kind.
+export function fakeVendorsApi({ vendors = [] }: FakeVendorsOptions = {}) {
+  const state = {
+    vendors: vendors.map((v) => ({ ...v })),
+    searches: [] as { kind: string | null; name: string | null; includeArchived: boolean }[],
+    changes: [] as { id: string; body: VendorChange }[],
+    deletes: [] as string[],
+    merges: [] as { id: string; body: VendorMerge }[],
+  };
+
+  const ranked = () =>
+    [...state.vendors].sort((a, b) => b.useCount - a.useCount || nameKey(a.name).localeCompare(nameKey(b.name)));
+
+  server.use(
+    http.get("*/api/vendors", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const name = params.get("name");
+      const includeArchived = params.get("includeArchived") === "true";
+      state.searches.push({ kind: params.get("kind"), name, includeArchived });
+
+      const key = nameKey(name ?? "");
+      const all = ranked();
+      const match = key ? all.find((v) => nameKey(v.name) === key) : undefined;
+      const body: VendorMatches = {
+        vendors: all.filter((v) => v !== match && (includeArchived || !v.archived) && nameKey(v.name).includes(key)),
+        nearMatches: [],
+      };
+      if (match) body.match = match;
+      return HttpResponse.json<VendorMatches>(body);
+    }),
+    http.patch<{ id: string }, VendorChange>("*/api/vendors/:id", async ({ request, params }) => {
+      const body = await request.json();
+      state.changes.push({ id: params.id, body });
+      const vendor = state.vendors.find((v) => v.id === params.id);
+      if (!vendor) return problem(404, "Not Found", "");
+      if (body.name !== undefined) {
+        const key = nameKey(body.name);
+        if (!key) return problem(422, "Unprocessable Content", "A name needs at least one letter or digit.");
+        const holder = state.vendors.find((v) => v.id !== vendor.id && nameKey(v.name) === key);
+        if (holder) {
+          return HttpResponse.json<VendorNameTaken>(
+            {
+              type: "about:blank",
+              status: 409,
+              title: "Conflict",
+              detail: `A vendor named “${holder.name}” already exists.`,
+              vendor: holder,
+            },
+            { status: 409, headers: { "Content-Type": "application/problem+json" } },
+          );
+        }
+        vendor.name = body.name.trim();
+      }
+      if (body.archived !== undefined) vendor.archived = body.archived;
+      return HttpResponse.json<Vendor>(vendor);
+    }),
+    http.delete<{ id: string }>("*/api/vendors/:id", ({ params }) => {
+      state.deletes.push(params.id);
+      const vendor = state.vendors.find((v) => v.id === params.id);
+      if (!vendor) return problem(404, "Not Found", "");
+      if (vendor.entryCount > 0) {
+        return problem(
+          409,
+          "Conflict",
+          "This vendor still has entries, deleted ones included, so it cannot be deleted. Archive it or merge it into another vendor instead.",
+        );
+      }
+      state.vendors = state.vendors.filter((v) => v !== vendor);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post<{ id: string }, VendorMerge>("*/api/vendors/:id/merge", async ({ request, params }) => {
+      const body = await request.json();
+      state.merges.push({ id: params.id, body });
+      const merged = state.vendors.find((v) => v.id === params.id);
+      const survivor = state.vendors.find((v) => v.id === body.survivorId);
+      if (!merged || !survivor) return problem(404, "Not Found", "");
+      survivor.useCount += merged.useCount;
+      survivor.entryCount += merged.entryCount;
+      state.vendors = state.vendors.filter((v) => v !== merged);
       return new HttpResponse(null, { status: 204 });
     }),
   );
