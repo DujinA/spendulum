@@ -20,6 +20,8 @@ type Repository interface {
 	// Delete keeps the time of the first delete; deleting a deleted entry is no error.
 	Delete(ctx context.Context, userID, id uuid.UUID, at time.Time) error
 	Restore(ctx context.Context, userID, id uuid.UUID) error
+	// ReplaceVendor gives every entry with the vendor from, deleted ones too, the vendor to.
+	ReplaceVendor(ctx context.Context, userID, from, to uuid.UUID) error
 	Get(ctx context.Context, userID, id uuid.UUID) (Entry, error)
 	List(ctx context.Context, userID uuid.UUID, f Filter, after *Cursor, limit int) ([]Entry, error)
 	// Totals answers one Total per kind and currency that f matches, expense first, each kind by currency code.
@@ -202,6 +204,15 @@ func (s *Service) Restore(ctx context.Context, userID, id uuid.UUID) (Entry, err
 	}
 
 	return s.Get(ctx, userID, id)
+}
+
+// ReplaceVendor moves every entry of a vendor, deleted ones too, to another vendor, for a vendor merge.
+func (s *Service) ReplaceVendor(ctx context.Context, userID, from, to uuid.UUID) error {
+	if err := s.d.Repo.ReplaceVendor(ctx, userID, from, to); err != nil {
+		return fmt.Errorf("entry: replace vendor: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Entry, error) {

@@ -60,8 +60,17 @@ func newApp(t *testing.T, opts ...appOption) *app {
 	settingsSvc := settings.NewService(settings.NewPostgres(d.Queries()))
 	categoryRepo := category.NewPostgres(d.Queries())
 	categorySvc := category.NewService(category.Deps{Repo: categoryRepo, Keys: categoryRepo, Tx: d, Now: a.clock})
-	vendorSvc := vendors.NewService(vendors.NewPostgres(d.Queries()))
+
+	var entrySvc *entry.Service
+
+	vendorSvc := vendors.NewService(vendors.Deps{
+		Repo: vendors.NewPostgres(d.Queries()), Tx: d,
+		MoveEntries: func(ctx context.Context, userID, from, to uuid.UUID) error {
+			return entrySvc.ReplaceVendor(ctx, userID, from, to)
+		},
+	})
 	entryRepo := entry.NewPostgres(d.Queries())
+	entrySvc = entry.NewService(entry.Deps{Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Now: a.clock})
 
 	a.auth = auth.NewService(auth.Deps{
 		Repo:     auth.NewPostgres(d.Queries()),
@@ -80,9 +89,7 @@ func newApp(t *testing.T, opts ...appOption) *app {
 		Settings:   settings.NewHandler(settingsSvc),
 		Categories: category.NewHandler(categorySvc),
 		Vendors:    vendors.NewHandler(vendorSvc),
-		Entries: entry.NewHandler(entry.NewService(entry.Deps{
-			Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Now: a.clock,
-		}), logger),
+		Entries:    entry.NewHandler(entrySvc, logger),
 		Currencies: fx.NewHandler(fx.NewService(fx.Deps{Repo: fx.NewPostgres(d.Queries())})),
 	}
 	for _, o := range opts {

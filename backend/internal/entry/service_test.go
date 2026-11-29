@@ -425,6 +425,8 @@ func (f *fakeRepo) Restore(_ context.Context, _ uuid.UUID, id uuid.UUID) error {
 	return nil
 }
 
+func (f *fakeRepo) ReplaceVendor(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error { return nil }
+
 func (f *fakeRepo) EarliestEntryDate(context.Context) (time.Time, bool, error) {
 	return time.Time{}, false, nil
 }

@@ -41,7 +41,7 @@ func matchName(m vendors.Matches) string {
 func TestWithoutANameEveryUnarchivedVendorIsListedMostUsedFirst(t *testing.T) {
 	all := []vendors.Vendor{vendor("Lidl", 2), archived("Old bakery"), vendor("Maxi", 9), vendor("Apoteka", 0), vendor("Kafeterija", 2)}
 
-	got := vendors.Search(all, "")
+	got := vendors.Search(all, "", false)
 
 	if want := []string{"Maxi", "Kafeterija", "Lidl", "Apoteka"}; !slices.Equal(names(got.Vendors), want) {
 		t.Errorf("Vendors = %v, want %v", names(got.Vendors), want)
@@ -56,7 +56,7 @@ func TestANameWithTheSameKeyIsTheMatchAndOffersNoNearMatch(t *testing.T) {
 	all := []vendors.Vendor{vendor("Maxi", 3), vendor("Maxim", 1), vendor("Mexi", 1)}
 
 	for _, typed := range []string{"maxi ", "MAXI", "Maxi"} {
-		got := vendors.Search(all, typed)
+		got := vendors.Search(all, typed, false)
 
 		if matchName(got) != "Maxi" {
 			t.Errorf("Search(%q) match = %q, want Maxi", typed, matchName(got))
@@ -84,7 +84,7 @@ func TestANameWithoutAMatchOffersVendorsWithinDistance2(t *testing.T) {
 		"Kfetrja":    {},
 		"Kafanaaaa":  {},
 	} {
-		got := vendors.Search(all, typed)
+		got := vendors.Search(all, typed, false)
 
 		if got.Match != nil {
 			t.Errorf("Search(%q) match = %q, want none", typed, matchName(got))
@@ -104,7 +104,7 @@ func TestNearMatchesAreAtMost3ClosestFirstThenMostUsed(t *testing.T) {
 		vendor("Kafetrja", 2),
 	}
 
-	got := vendors.Search(all, "Kafetrija")
+	got := vendors.Search(all, "Kafetrija", false)
 
 	if want := []string{"Kafetria", "Kafetrja", "Kafeterija"}; !slices.Equal(names(got.NearMatches), want) {
 		t.Errorf("near-matches = %v, want %v", names(got.NearMatches), want)
@@ -115,7 +115,7 @@ func TestAKeyShorterThan4CharactersGetsNoNearMatch(t *testing.T) {
 	all := []vendors.Vendor{vendor("Maxi", 3), vendor("DM", 1)}
 
 	for _, typed := range []string{"Mxi", "D-N", "max!"} {
-		if got := vendors.Search(all, typed); len(got.NearMatches) != 0 {
+		if got := vendors.Search(all, typed, false); len(got.NearMatches) != 0 {
 			t.Errorf("Search(%q) near-matches = %v, want none", typed, names(got.NearMatches))
 		}
 	}
@@ -124,7 +124,7 @@ func TestAKeyShorterThan4CharactersGetsNoNearMatch(t *testing.T) {
 func TestAVendorThatContainsTheKeyIsListedAndNotRepeatedAsANearMatch(t *testing.T) {
 	all := []vendors.Vendor{vendor("Pekara", 2), vendor("Pekarica", 5), vendor("Mesara", 1)}
 
-	got := vendors.Search(all, "pekar")
+	got := vendors.Search(all, "pekar", false)
 
 	if want := []string{"Pekarica", "Pekara"}; !slices.Equal(names(got.Vendors), want) {
 		t.Errorf("Vendors = %v, want %v", names(got.Vendors), want)
@@ -138,15 +138,33 @@ func TestAVendorThatContainsTheKeyIsListedAndNotRepeatedAsANearMatch(t *testing.
 func TestAnArchivedVendorIsNeverListedButCanBeTheMatchOrANearMatch(t *testing.T) {
 	all := []vendors.Vendor{archived("Stara Knjižara"), archived("Kafeterija"), vendor("Knjižara Nova", 1)}
 
-	if got := vendors.Search(all, "stara knjizara"); matchName(got) != "Stara Knjižara" || len(got.Vendors) != 0 {
+	if got := vendors.Search(all, "stara knjizara", false); matchName(got) != "Stara Knjižara" || len(got.Vendors) != 0 {
 		t.Errorf("Search for the archived name = %+v, want it as the match and nothing listed", got)
 	}
 
-	if got := vendors.Search(all, "Kafetrija"); !slices.Equal(names(got.NearMatches), []string{"Kafeterija"}) {
+	if got := vendors.Search(all, "Kafetrija", false); !slices.Equal(names(got.NearMatches), []string{"Kafeterija"}) {
 		t.Errorf("near-matches = %v, want the archived Kafeterija", names(got.NearMatches))
 	}
 
-	if got := vendors.Search(all, "knji"); !slices.Equal(names(got.Vendors), []string{"Knjižara Nova"}) {
+	if got := vendors.Search(all, "knji", false); !slices.Equal(names(got.Vendors), []string{"Knjižara Nova"}) {
 		t.Errorf("Vendors = %v, want only the unarchived Knjižara Nova", names(got.Vendors))
+	}
+}
+
+func TestIncludingArchivedVendorsListsThemAmongTheOthersMostUsedFirst(t *testing.T) {
+	knjizara := archived("Stara Knjižara")
+	knjizara.UseCount = 5
+	all := []vendors.Vendor{vendor("Lidl", 2), knjizara, vendor("Knjižara Nova", 1), archived("Old bakery")}
+
+	if got := vendors.Search(all, "", true); !slices.Equal(names(got.Vendors), []string{"Stara Knjižara", "Lidl", "Knjižara Nova", "Old bakery"}) {
+		t.Errorf("Vendors = %v, want every vendor most used first", names(got.Vendors))
+	}
+
+	if got := vendors.Search(all, "knjizara", true); !slices.Equal(names(got.Vendors), []string{"Stara Knjižara", "Knjižara Nova"}) {
+		t.Errorf("Vendors for knjizara = %v, want both that contain the key, the archived one too", names(got.Vendors))
+	}
+
+	if got := vendors.Search(all, "old bakery", true); matchName(got) != "Old bakery" || len(got.Vendors) != 0 {
+		t.Errorf("Search for the archived name = %+v, want it as the match and nothing else listed", got)
 	}
 }

@@ -68,6 +68,9 @@ UPDATE entries
 SET amount = @amount, category_id = @category_id, vendor_id = @vendor_id, entry_date = @entry_date, note = @note
 WHERE user_id = @user_id AND id = @id AND deleted_at IS NULL;
 
+-- name: ReplaceEntriesVendor :exec
+UPDATE entries SET vendor_id = @to_id::uuid WHERE user_id = @user_id AND vendor_id = @from_id::uuid;
+
 -- name: DeleteEntry :execrows
 UPDATE entries SET deleted_at = coalesce(deleted_at, @deleted_at::timestamptz) WHERE user_id = @user_id AND id = @id;
 

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/DujinA/spendulum/backend/internal/auth"
 	"github.com/DujinA/spendulum/backend/internal/category"
@@ -41,8 +44,17 @@ func newCategoryService(d *db.DB) *category.Service {
 func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 	q := d.Queries()
 	settingsSvc := settings.NewService(settings.NewPostgres(q))
-	vendorSvc := vendors.NewService(vendors.NewPostgres(q))
+
+	var entrySvc *entry.Service
+
+	vendorSvc := vendors.NewService(vendors.Deps{
+		Repo: vendors.NewPostgres(q), Tx: d,
+		MoveEntries: func(ctx context.Context, userID, from, to uuid.UUID) error {
+			return entrySvc.ReplaceVendor(ctx, userID, from, to)
+		},
+	})
 	entryRepo := entry.NewPostgres(q)
+	entrySvc = entry.NewService(entry.Deps{Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc})
 
 	return httpapi.Deps{
 		DB:         d,
@@ -52,9 +64,7 @@ func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 		Settings:   settings.NewHandler(settingsSvc),
 		Categories: category.NewHandler(newCategoryService(d)),
 		Vendors:    vendors.NewHandler(vendorSvc),
-		Entries: entry.NewHandler(entry.NewService(entry.Deps{
-			Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc,
-		}), logger),
+		Entries:    entry.NewHandler(entrySvc, logger),
 		Currencies: fx.NewHandler(fx.NewService(fx.Deps{Repo: fx.NewPostgres(q)})),
 	}
 }
