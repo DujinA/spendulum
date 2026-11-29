@@ -442,11 +442,21 @@ paths:
       operationId: listEntries
       summary: List entries
       description: |
-        All of the user's entries except deleted ones, newest entry date first;
+        The user's entries except deleted ones, newest entry date first;
         entries on the same date are newest created first. Pass `nextCursor` from a page as `cursor`
-        to get the page after it.
+        to get the page after it, with the same search and filters.
+
+        Search and filters narrow the list to the entries that match all of
+        them; an absent one matches every entry.
       tags: [entries]
       parameters:
+        - $ref: "#/components/parameters/EntrySearch"
+        - $ref: "#/components/parameters/EntryKind"
+        - $ref: "#/components/parameters/EntryCategories"
+        - $ref: "#/components/parameters/EntryVendor"
+        - $ref: "#/components/parameters/EntryFrom"
+        - $ref: "#/components/parameters/EntryTo"
+        - $ref: "#/components/parameters/EntryRefunds"
         - name: cursor
           in: query
           description: The `nextCursor` of the previous page.
@@ -511,6 +521,35 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/UnprocessableContent"
+  /api/entries/summary:
+    get:
+      operationId: getEntrySummary
+      summary: Count and total the entries a search and filters match
+      description: |
+        The number of entries `listEntries` lists for the same search and
+        filters, and their amounts as typed summed per kind and currency.
+        Refunds lower the expense total. A kind or currency without a
+        matching entry has no total.
+      tags: [entries]
+      parameters:
+        - $ref: "#/components/parameters/EntrySearch"
+        - $ref: "#/components/parameters/EntryKind"
+        - $ref: "#/components/parameters/EntryCategories"
+        - $ref: "#/components/parameters/EntryVendor"
+        - $ref: "#/components/parameters/EntryFrom"
+        - $ref: "#/components/parameters/EntryTo"
+        - $ref: "#/components/parameters/EntryRefunds"
+      responses:
+        "200":
+          description: The count and totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntrySummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/entries/{id}:
     parameters:
       - name: id
@@ -672,6 +711,61 @@ components:
       schema:
         type: string
   parameters:
+    EntrySearch:
+      name: q
+      in: query
+      description: |
+        Matches an entry whose vendor name, category name or note contains
+        the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
+        that is a number, with an optional "." before the decimals and commas
+        grouping thousands, also matches the amount as typed, ignoring its
+        sign, to the digits given: "1780" finds 1,780.00 to 1,780.99, and
+        "1,780.8" finds 1,780.80 to 1,780.89.
+      schema:
+        type: string
+    EntryKind:
+      name: kind
+      in: query
+      description: Only entries of this kind.
+      schema:
+        $ref: "#/components/schemas/Kind"
+    EntryCategories:
+      name: categoryId
+      in: query
+      description: Only entries in one of these categories; repeat the parameter for each.
+      schema:
+        type: array
+        items:
+          type: string
+          format: uuid
+    EntryVendor:
+      name: vendorId
+      in: query
+      description: Only entries with this vendor.
+      schema:
+        type: string
+        format: uuid
+    EntryFrom:
+      name: from
+      in: query
+      description: Only entries on this entry date or later.
+      schema:
+        type: string
+        format: date
+    EntryTo:
+      name: to
+      in: query
+      description: Only entries on this entry date or earlier.
+      schema:
+        type: string
+        format: date
+    EntryRefunds:
+      name: refunds
+      in: query
+      description: Only refunds, the expenses with a negative amount.
+      schema:
+        type: boolean
+        default: false
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -870,6 +964,31 @@ components:
         createdAt:
           type: string
           format: date-time
+    EntrySummary:
+      type: object
+      required: [count, totals]
+      properties:
+        count:
+          type: integer
+          description: The number of matching entries.
+        totals:
+          type: array
+          description: Expense totals first, then income, each kind by currency code.
+          items:
+            $ref: "#/components/schemas/EntryTotal"
+    EntryTotal:
+      type: object
+      required: [kind, currency, amount]
+      properties:
+        kind:
+          $ref: "#/components/schemas/Kind"
+        currency:
+          type: string
+          description: ISO 4217 code.
+        amount:
+          type: integer
+          format: int64
+          description: The sum of the matching entries' amounts in minor units of `currency`, as typed.
     EntryPage:
       type: object
       required: [entries]

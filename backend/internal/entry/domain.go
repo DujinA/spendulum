@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
@@ -121,6 +122,59 @@ func (n NewEntry) fingerprint() []byte {
 	}
 
 	return h.Sum(nil)
+}
+
+// A Filter narrows the list to the entries that match every field it sets; its zero value matches every entry.
+type Filter struct {
+	// Text matches the vendor name, category name or note, ignoring case and diacritics, and, when it is a number, the amount as typed.
+	Text        string
+	Kind        category.Kind
+	CategoryIDs []uuid.UUID
+	VendorID    uuid.UUID
+	// From and To are entry dates, both included.
+	From, To    time.Time
+	RefundsOnly bool
+}
+
+func (f Filter) check() error {
+	if f.Kind != "" && f.Kind != category.Expense && f.Kind != category.Income {
+		return ErrUnknownKind
+	}
+
+	return nil
+}
+
+var (
+	plainNumber   = regexp.MustCompile(`^\d+(\.\d+)?$`)
+	groupedNumber = regexp.MustCompile(`^\d{1,3}(,\d{3})+(\.\d+)?$`)
+)
+
+// number is the text as a decimal number, with commas grouping thousands as the list shows amounts; empty when it does not read as one.
+func (f Filter) number() string {
+	// Amounts match ignoring their sign, so a typed sign, such as the list's "−" on a refund, is ignored too.
+	text := strings.TrimLeft(strings.TrimSpace(f.Text), "-−+")
+
+	switch {
+	case plainNumber.MatchString(text):
+		return text
+	case groupedNumber.MatchString(text):
+		return strings.ReplaceAll(text, ",", "")
+	default:
+		return ""
+	}
+}
+
+// A Total is the number of matching entries of one kind and currency and the sum of their amounts as typed; refunds lower an expense total.
+type Total struct {
+	Kind     category.Kind
+	Currency string
+	Count    int
+	Amount   int64
+}
+
+type Summary struct {
+	Count  int
+	Totals []Total
 }
 
 // Cursor is the position after the last entry of a page, in list order.

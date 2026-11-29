@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -129,27 +130,19 @@ func (p *Postgres) Get(ctx context.Context, userID, id uuid.UUID) (Entry, error)
 	return fromRow(gen.EntriesRow(row)), nil
 }
 
-func (p *Postgres) List(ctx context.Context, userID uuid.UUID, after *Cursor, limit int) ([]Entry, error) {
-	maxRows := int32(limit) //nolint:gosec // the handler caps a page at 100 entries
-
-	var (
-		rows []gen.EntriesRow
-		err  error
-	)
-
-	if after == nil {
-		rows, err = p.q.Entries(ctx, gen.EntriesParams{UserID: userID, MaxRows: maxRows})
-	} else {
-		var afterRows []gen.EntriesAfterRow
-
-		afterRows, err = p.q.EntriesAfter(ctx, gen.EntriesAfterParams{
-			UserID: userID, EntryDate: after.EntryDate, CreatedAt: after.CreatedAt, ID: after.ID, MaxRows: maxRows,
-		})
-		for _, r := range afterRows {
-			rows = append(rows, gen.EntriesRow(r))
-		}
+func (p *Postgres) List(ctx context.Context, userID uuid.UUID, f Filter, after *Cursor, limit int) ([]Entry, error) {
+	m := matching(userID, f)
+	params := gen.EntriesParams{
+		UserID: m.UserID, Kind: m.Kind, CategoryIds: m.CategoryIds, VendorID: m.VendorID, FromDate: m.FromDate, ToDate: m.ToDate,
+		RefundsOnly: m.RefundsOnly, Pattern: m.Pattern, Number: m.Number,
+		MaxRows: int32(limit), //nolint:gosec // the handler caps a page at 100 entries
 	}
 
+	if after != nil {
+		params.AfterDate, params.AfterCreatedAt, params.AfterID = &after.EntryDate, &after.CreatedAt, &after.ID
+	}
+
+	rows, err := p.q.Entries(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("entry: select page: %w", err)
 	}
@@ -160,6 +153,62 @@ func (p *Postgres) List(ctx context.Context, userID uuid.UUID, after *Cursor, li
 	}
 
 	return out, nil
+}
+
+func (p *Postgres) Totals(ctx context.Context, userID uuid.UUID, f Filter) ([]Total, error) {
+	rows, err := p.q.EntryTotals(ctx, matching(userID, f))
+	if err != nil {
+		return nil, fmt.Errorf("entry: select totals: %w", err)
+	}
+
+	out := make([]Total, len(rows))
+	for i, r := range rows {
+		out[i] = Total{Kind: category.Kind(r.Kind), Currency: r.Currency, Count: int(r.EntryCount), Amount: r.Total}
+	}
+
+	return out, nil
+}
+
+func matching(userID uuid.UUID, f Filter) gen.EntryTotalsParams {
+	return gen.EntryTotalsParams{
+		UserID:      userID,
+		Kind:        nonEmpty(string(f.Kind)),
+		CategoryIds: f.CategoryIDs,
+		VendorID:    vendorRef(f.VendorID),
+		FromDate:    dateRef(f.From),
+		ToDate:      dateRef(f.To),
+		RefundsOnly: f.RefundsOnly,
+		Pattern:     containing(f.Text),
+		Number:      nonEmpty(f.number()),
+	}
+}
+
+// containing is a LIKE pattern for text anywhere in a value, its own wildcards taken literally; nil for no text.
+func containing(text string) *string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(text) + "%"
+
+	return &pattern
+}
+
+func dateRef(d time.Time) *time.Time {
+	if d.IsZero() {
+		return nil
+	}
+
+	return &d
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+
+	return &s
 }
 
 func (p *Postgres) EarliestEntryDate(ctx context.Context) (time.Time, bool, error) {

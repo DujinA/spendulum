@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Repeat2, RotateCw, Trash2 } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type MouseEvent } from "react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Ellipsis, Repeat2, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 
 import { useApi } from "@/api/context";
@@ -11,10 +11,15 @@ import {
   deleteEntry,
   entriesQuery,
   entriesQueryKey,
+  entrySummaryQuery,
   invalidateEntries,
   settingsQuery,
   type Entry,
+  type EntryFilter,
+  type EntrySummary,
+  type Kind,
 } from "@/api/entries";
+import { EntryFilters } from "@/components/entry-filters";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,7 +27,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { dayLabel, todayIn } from "@/lib/dates";
+import { entryFilter, filterCount, isFiltered, validateEntriesSearch, type EntriesSearch } from "@/lib/entry-search";
 import { findCurrency, formatMoney, type Currency } from "@/lib/money";
 import { useUndoToasts } from "@/lib/undo-toasts";
 import { cn } from "@/lib/utils";
@@ -66,17 +73,17 @@ function useWhenVisible(onVisible: () => void, enabled: boolean) {
 }
 
 // The entry leaves the list before the server answers; a failed delete brings it back.
-function useDeleteEntry() {
+function useDeleteEntry(filter: EntryFilter) {
   const api = useApi();
   const queryClient = useQueryClient();
   const undoToasts = useUndoToasts();
 
-  const listKey = entriesQuery(api).queryKey;
+  const listKey = entriesQuery(api, filter).queryKey;
 
   return useMutation({
     mutationFn: (entry: Entry) => deleteEntry(api, entry.id),
     onMutate: async (entry) => {
-      await queryClient.cancelQueries({ queryKey: entriesQueryKey });
+      await queryClient.cancelQueries({ queryKey: listKey, exact: true });
       const pages = queryClient.getQueryData(listKey)?.pages ?? [];
       const page = pages.findIndex((p) => p.entries.some((e) => e.id === entry.id));
       const index = pages[page]?.entries.findIndex((e) => e.id === entry.id) ?? -1;
@@ -109,14 +116,21 @@ interface RowActions {
   onDelete: (entry: Entry) => void;
 }
 
-export function EntriesScreen() {
+export function EntriesScreen({ search }: { search: EntriesSearch }) {
   const api = useApi();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: settings } = useSuspenseQuery(settingsQuery(api));
   const { data: currencies } = useSuspenseQuery(currenciesQuery(api));
-  const entries = useSuspenseInfiniteQuery(entriesQuery(api));
-  const remove = useDeleteEntry();
+  const today = todayIn(settings.timeZone);
+  const filter = entryFilter(search, today);
+  const filtered = isFiltered(search);
+  const entries = useSuspenseInfiniteQuery(entriesQuery(api, filter));
+  const remove = useDeleteEntry(filter);
   const [openRowId, setOpenRowId] = useState<string>();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Clear remounts the search box, so text still waiting to be sent is dropped too.
+  const [clears, setClears] = useState(0);
   const actions: RowActions = {
     openRowId,
     onSwipe: setOpenRowId,
@@ -128,11 +142,18 @@ export function EntriesScreen() {
       remove.mutate(entry);
     },
   };
-  const today = todayIn(settings.timeZone);
-  const days = byDay(entries.data.pages.flatMap((page) => page.entries));
+  // Each change applies to the latest search, so one made while the last is still loading keeps it.
+  const update = (change: (latest: EntriesSearch) => EntriesSearch) => {
+    void navigate({ to: "/entries", search: change, replace: true });
+  };
+  // The route's search changes only once the list for it has loaded, so the Filters sheet reads the location to show a change at once.
+  const pending = validateEntriesSearch(useLocation({ select: (location) => location.search as Record<string, unknown> }));
+  const listed = entries.data.pages.flatMap((page) => page.entries);
+  const days = byDay(listed);
   const sentinel = useWhenVisible(() => {
     void entries.fetchNextPage();
   }, entries.hasNextPage && !entries.isFetching && !entries.isFetchNextPageError);
+  const count = filterCount(search);
 
   return (
     <section className="flex flex-col gap-4 md:max-w-2xl">
@@ -145,14 +166,54 @@ export function EntriesScreen() {
           aria-label="Refresh"
           disabled={entries.isRefetching}
           onClick={() => {
-            void entries.refetch();
+            void queryClient.refetchQueries({ queryKey: entriesQueryKey, type: "active" });
           }}
         >
           <RotateCw className={cn("size-5", entries.isRefetching && "animate-spin")} aria-hidden />
         </Button>
       </header>
 
-      {days.length === 0 && <p className="text-muted-foreground">No entries yet. Tap + to record one.</p>}
+      <div className="flex gap-2">
+        <SearchBox
+          key={clears}
+          urlQuery={search.q ?? ""}
+          onSearch={(query) => {
+            update((prev) => ({ ...prev, q: query || undefined }));
+          }}
+        />
+        <Button
+          variant="outline"
+          className="h-11 shrink-0"
+          onClick={() => {
+            setFiltersOpen(true);
+          }}
+        >
+          <SlidersHorizontal className="size-4" aria-hidden />
+          Filters
+          {count > 0 && (
+            <span className="bg-primary text-primary-foreground min-w-5 rounded-full px-1.5 text-xs tabular-nums">
+              {count}
+            </span>
+          )}
+        </Button>
+      </div>
+
+      {filtered && (
+        <SummaryLine
+          filter={filter}
+          kinds={summaryKinds(search)}
+          primaryCurrency={findCurrency(currencies, settings.primaryCurrency)}
+          currencies={currencies}
+          onClear={() => {
+            setClears((n) => n + 1);
+            update(() => ({}));
+          }}
+        />
+      )}
+
+      {days.length === 0 && (
+        <p className="text-muted-foreground">{filtered ? "No entries match." : "No entries yet. Tap + to record one."}</p>
+      )}
 
       {days.map((day) => (
         <DaySection
@@ -177,7 +238,125 @@ export function EntriesScreen() {
           Could not load more. Try again
         </Button>
       )}
+
+      <EntryFilters
+        open={filtersOpen}
+        search={pending}
+        vendorName={listed.find((e) => e.vendorId === pending.vendor)?.vendorName}
+        onChange={update}
+        onClose={() => {
+          setFiltersOpen(false);
+        }}
+      />
     </section>
+  );
+}
+
+const searchDelayMs = 300;
+
+// The URL follows the typed text after a pause; a change from elsewhere, such as Clear, replaces the text.
+function SearchBox({ urlQuery, onSearch }: { urlQuery: string; onSearch: (query: string) => void }) {
+  const [inputValue, setInputValue] = useState(urlQuery);
+  const [lastSentQuery, setLastSentQuery] = useState(urlQuery);
+  const [lastUrlQuery, setLastUrlQuery] = useState(urlQuery);
+  if (urlQuery !== lastUrlQuery) {
+    setLastUrlQuery(urlQuery);
+    if (urlQuery !== lastSentQuery) {
+      setLastSentQuery(urlQuery);
+      setInputValue(urlQuery);
+    }
+  }
+  const sendQuery = (query: string) => {
+    setLastSentQuery(query);
+    onSearch(query);
+  };
+  const sendAfterPause = useEffectEvent(sendQuery);
+  const query = inputValue.trim();
+
+  useEffect(() => {
+    if (query === lastSentQuery) return;
+    const timer = setTimeout(() => {
+      sendAfterPause(query);
+    }, searchDelayMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [query, lastSentQuery]);
+
+  return (
+    <form
+      role="search"
+      className="min-w-0 flex-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (query !== lastSentQuery) sendQuery(query);
+      }}
+    >
+      <Input
+        type="search"
+        aria-label="Search entries"
+        placeholder="Search"
+        enterKeyHint="search"
+        autoComplete="off"
+        className="h-11 text-base"
+        value={inputValue}
+        onChange={(event) => {
+          setInputValue(event.target.value);
+        }}
+      />
+    </form>
+  );
+}
+
+// Only the kinds the filters allow have a total, so a kind with no match still shows as 0.
+function summaryKinds(search: EntriesSearch): Kind[] {
+  if (search.kind) return [search.kind];
+  return search.refunds ? ["expense"] : ["expense", "income"];
+}
+
+const kindTotalLabels: Record<Kind, string> = { expense: "Expenses", income: "Income" };
+
+function summaryParts(summary: EntrySummary, kinds: Kind[], primaryCurrency: Currency, currencies: Currency[]) {
+  const parts = [`${String(summary.count)} ${summary.count === 1 ? "entry" : "entries"}`];
+  for (const kind of kinds) {
+    const totals = summary.totals.filter((t) => t.kind === kind);
+    const amounts = totals.length
+      ? totals.map((t) => formatMoney(t.amount, findCurrency(currencies, t.currency))).join(" + ")
+      : formatMoney(0, primaryCurrency);
+    parts.push(`${kindTotalLabels[kind]} ${amounts}`);
+  }
+  return parts;
+}
+
+function SummaryLine({
+  filter,
+  kinds,
+  primaryCurrency,
+  currencies,
+  onClear,
+}: {
+  filter: EntryFilter;
+  kinds: Kind[];
+  primaryCurrency: Currency;
+  currencies: Currency[];
+  onClear: () => void;
+}) {
+  const api = useApi();
+  const { data } = useSuspenseQuery(entrySummaryQuery(api, filter));
+  return (
+    <div className="-mt-1 flex items-center justify-between gap-2 border-b">
+      <p role="status" className="text-muted-foreground min-w-0 text-sm tabular-nums">
+        {summaryParts(data, kinds, primaryCurrency, currencies).map((part, i) => (
+          <Fragment key={part}>
+            {i > 0 && " · "}
+            <span className="whitespace-nowrap">{part}</span>
+          </Fragment>
+        ))}
+      </p>
+      <Button variant="ghost" className="text-primary h-11 shrink-0 px-2" onClick={onClear}>
+        Clear
+      </Button>
+    </div>
   );
 }
 

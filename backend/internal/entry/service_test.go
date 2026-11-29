@@ -431,7 +431,11 @@ func (f *fakeRepo) EarliestEntryDate(context.Context) (time.Time, bool, error) {
 	return time.Time{}, false, nil
 }
 
-func (f *fakeRepo) List(context.Context, uuid.UUID, *entry.Cursor, int) ([]entry.Entry, error) {
+func (f *fakeRepo) List(context.Context, uuid.UUID, entry.Filter, *entry.Cursor, int) ([]entry.Entry, error) {
+	return nil, nil
+}
+
+func (f *fakeRepo) Totals(context.Context, uuid.UUID, entry.Filter) ([]entry.Total, error) {
 	return nil, nil
 }
 

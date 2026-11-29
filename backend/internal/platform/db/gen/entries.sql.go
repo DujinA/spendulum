@@ -124,14 +124,43 @@ SELECT e.id, e.kind, e.amount, e.currency, e.category_id, c.name AS category_nam
 FROM entries e
 JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
+LEFT JOIN currencies cur ON cur.code = e.currency
 WHERE e.user_id = $1 AND e.deleted_at IS NULL
+    AND ($2::date IS NULL
+        OR (e.entry_date, e.created_at, e.id) < ($2::date, $3::timestamptz, $4::uuid))
+    AND ($5::text IS NULL OR e.kind = $5::text)
+    AND (coalesce(cardinality($6::uuid[]), 0) = 0 OR e.category_id = ANY($6::uuid[]))
+    AND ($7::uuid IS NULL OR e.vendor_id = $7::uuid)
+    AND ($8::date IS NULL OR e.entry_date >= $8::date)
+    AND ($9::date IS NULL OR e.entry_date <= $9::date)
+    AND (NOT $10::boolean OR e.amount < 0)
+    -- A builtin collation folds every script's case; the database's C ctype would fold ASCII only.
+    AND ($11::text IS NULL
+        OR casefold(unaccent(c.name) COLLATE pg_unicode_fast) LIKE casefold(unaccent($11::text) COLLATE pg_unicode_fast)
+        OR casefold(unaccent(v.name) COLLATE pg_unicode_fast) LIKE casefold(unaccent($11::text) COLLATE pg_unicode_fast)
+        OR casefold(unaccent(e.note) COLLATE pg_unicode_fast) LIKE casefold(unaccent($11::text) COLLATE pg_unicode_fast)
+        -- The number 1780.8 matches 1,780.80 to 1,780.89 in the entry's own currency; a currency not synced yet has 2 minor units.
+        OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= $12::text::numeric
+            AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
+                < $12::text::numeric + power(10::numeric, -scale($12::text::numeric))))
 ORDER BY e.entry_date DESC, e.created_at DESC, e.id DESC
-LIMIT $2
+LIMIT $13
 `
 
 type EntriesParams struct {
-	UserID  uuid.UUID
-	MaxRows int32
+	UserID         uuid.UUID
+	AfterDate      *time.Time
+	AfterCreatedAt *time.Time
+	AfterID        *uuid.UUID
+	Kind           *string
+	CategoryIds    []uuid.UUID
+	VendorID       *uuid.UUID
+	FromDate       *time.Time
+	ToDate         *time.Time
+	RefundsOnly    bool
+	Pattern        *string
+	Number         *string
+	MaxRows        int32
 }
 
 type EntriesRow struct {
@@ -148,8 +177,23 @@ type EntriesRow struct {
 	CreatedAt    time.Time
 }
 
+// An absent cursor or filter matches every entry. EntryTotals repeats this filter; change both together.
 func (q *Queries) Entries(ctx context.Context, arg EntriesParams) ([]EntriesRow, error) {
-	rows, err := q.db.Query(ctx, entries, arg.UserID, arg.MaxRows)
+	rows, err := q.db.Query(ctx, entries,
+		arg.UserID,
+		arg.AfterDate,
+		arg.AfterCreatedAt,
+		arg.AfterID,
+		arg.Kind,
+		arg.CategoryIds,
+		arg.VendorID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.RefundsOnly,
+		arg.Pattern,
+		arg.Number,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -157,78 +201,6 @@ func (q *Queries) Entries(ctx context.Context, arg EntriesParams) ([]EntriesRow,
 	items := []EntriesRow{}
 	for rows.Next() {
 		var i EntriesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.Amount,
-			&i.Currency,
-			&i.CategoryID,
-			&i.CategoryName,
-			&i.VendorID,
-			&i.VendorName,
-			&i.EntryDate,
-			&i.Note,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const entriesAfter = `-- name: EntriesAfter :many
-SELECT e.id, e.kind, e.amount, e.currency, e.category_id, c.name AS category_name, e.vendor_id, v.name AS vendor_name,
-    e.entry_date, e.note, e.created_at
-FROM entries e
-JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
-LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
-WHERE e.user_id = $1 AND e.deleted_at IS NULL
-    AND (e.entry_date, e.created_at, e.id) < ($2::date, $3::timestamptz, $4::uuid)
-ORDER BY e.entry_date DESC, e.created_at DESC, e.id DESC
-LIMIT $5
-`
-
-type EntriesAfterParams struct {
-	UserID    uuid.UUID
-	EntryDate time.Time
-	CreatedAt time.Time
-	ID        uuid.UUID
-	MaxRows   int32
-}
-
-type EntriesAfterRow struct {
-	ID           uuid.UUID
-	Kind         string
-	Amount       int64
-	Currency     string
-	CategoryID   uuid.UUID
-	CategoryName string
-	VendorID     *uuid.UUID
-	VendorName   *string
-	EntryDate    time.Time
-	Note         string
-	CreatedAt    time.Time
-}
-
-func (q *Queries) EntriesAfter(ctx context.Context, arg EntriesAfterParams) ([]EntriesAfterRow, error) {
-	rows, err := q.db.Query(ctx, entriesAfter,
-		arg.UserID,
-		arg.EntryDate,
-		arg.CreatedAt,
-		arg.ID,
-		arg.MaxRows,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []EntriesAfterRow{}
-	for rows.Next() {
-		var i EntriesAfterRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
@@ -297,6 +269,85 @@ func (q *Queries) Entry(ctx context.Context, arg EntryParams) (EntryRow, error) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const entryTotals = `-- name: EntryTotals :many
+SELECT e.kind, e.currency, count(*) AS entry_count, sum(e.amount)::bigint AS total
+FROM entries e
+JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
+LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
+LEFT JOIN currencies cur ON cur.code = e.currency
+WHERE e.user_id = $1 AND e.deleted_at IS NULL
+    AND ($2::text IS NULL OR e.kind = $2::text)
+    AND (coalesce(cardinality($3::uuid[]), 0) = 0 OR e.category_id = ANY($3::uuid[]))
+    AND ($4::uuid IS NULL OR e.vendor_id = $4::uuid)
+    AND ($5::date IS NULL OR e.entry_date >= $5::date)
+    AND ($6::date IS NULL OR e.entry_date <= $6::date)
+    AND (NOT $7::boolean OR e.amount < 0)
+    AND ($8::text IS NULL
+        OR casefold(unaccent(c.name) COLLATE pg_unicode_fast) LIKE casefold(unaccent($8::text) COLLATE pg_unicode_fast)
+        OR casefold(unaccent(v.name) COLLATE pg_unicode_fast) LIKE casefold(unaccent($8::text) COLLATE pg_unicode_fast)
+        OR casefold(unaccent(e.note) COLLATE pg_unicode_fast) LIKE casefold(unaccent($8::text) COLLATE pg_unicode_fast)
+        OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= $9::text::numeric
+            AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
+                < $9::text::numeric + power(10::numeric, -scale($9::text::numeric))))
+GROUP BY e.kind, e.currency
+ORDER BY e.kind, e.currency
+`
+
+type EntryTotalsParams struct {
+	UserID      uuid.UUID
+	Kind        *string
+	CategoryIds []uuid.UUID
+	VendorID    *uuid.UUID
+	FromDate    *time.Time
+	ToDate      *time.Time
+	RefundsOnly bool
+	Pattern     *string
+	Number      *string
+}
+
+type EntryTotalsRow struct {
+	Kind       string
+	Currency   string
+	EntryCount int64
+	Total      int64
+}
+
+// The entries Entries lists for the same filter, counted and summed per kind and currency as typed.
+func (q *Queries) EntryTotals(ctx context.Context, arg EntryTotalsParams) ([]EntryTotalsRow, error) {
+	rows, err := q.db.Query(ctx, entryTotals,
+		arg.UserID,
+		arg.Kind,
+		arg.CategoryIds,
+		arg.VendorID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.RefundsOnly,
+		arg.Pattern,
+		arg.Number,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EntryTotalsRow{}
+	for rows.Next() {
+		var i EntryTotalsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Currency,
+			&i.EntryCount,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const idempotencyKey = `-- name: IdempotencyKey :one

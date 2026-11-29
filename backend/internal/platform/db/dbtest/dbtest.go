@@ -37,6 +37,8 @@ func run(m *testing.M) int {
 		postgres.WithDatabase("postgres"),
 		postgres.WithUsername("spendulum"),
 		postgres.WithPassword("spendulum"),
+		// CloudNativePG's initdb defaults: UTF8 with the C locale, whose lower() folds ASCII only.
+		testcontainers.WithEnv(map[string]string{"POSTGRES_INITDB_ARGS": "--encoding=UTF8 --locale=C"}),
 		postgres.BasicWaitStrategies(),
 	)
 	defer func() {

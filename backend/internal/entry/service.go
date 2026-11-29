@@ -23,7 +23,9 @@ type Repository interface {
 	// ReplaceVendor gives every entry with the vendor from, deleted ones too, the vendor to.
 	ReplaceVendor(ctx context.Context, userID, from, to uuid.UUID) error
 	Get(ctx context.Context, userID, id uuid.UUID) (Entry, error)
-	List(ctx context.Context, userID uuid.UUID, after *Cursor, limit int) ([]Entry, error)
+	List(ctx context.Context, userID uuid.UUID, f Filter, after *Cursor, limit int) ([]Entry, error)
+	// Totals answers one Total per kind and currency that f matches, expense first, each kind by currency code.
+	Totals(ctx context.Context, userID uuid.UUID, f Filter) ([]Total, error)
 	// EarliestEntryDate reads across users; false when there is no entry.
 	EarliestEntryDate(ctx context.Context) (time.Time, bool, error)
 }
@@ -217,9 +219,13 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Entry, error) 
 	return s.d.Repo.Get(ctx, userID, id) //nolint:wrapcheck // ErrNotFound must reach the caller as is
 }
 
-// List answers one page in list order: newest entry date first, then newest created first.
-func (s *Service) List(ctx context.Context, userID uuid.UUID, after *Cursor, limit int) (Page, error) {
-	entries, err := s.d.Repo.List(ctx, userID, after, limit+1)
+// List answers one page of the entries f matches in list order: newest entry date first, then newest created first.
+func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter, after *Cursor, limit int) (Page, error) {
+	if err := f.check(); err != nil {
+		return Page{}, err
+	}
+
+	entries, err := s.d.Repo.List(ctx, userID, f, after, limit+1)
 	if err != nil {
 		return Page{}, fmt.Errorf("entry: list: %w", err)
 	}
@@ -234,6 +240,25 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, after *Cursor, lim
 		Entries: entries[:limit],
 		Next:    &Cursor{EntryDate: last.EntryDate, CreatedAt: last.CreatedAt, ID: last.ID},
 	}, nil
+}
+
+// Summarize counts the entries f matches and sums their amounts as typed per kind and currency (#36 converts them).
+func (s *Service) Summarize(ctx context.Context, userID uuid.UUID, f Filter) (Summary, error) {
+	if err := f.check(); err != nil {
+		return Summary{}, err
+	}
+
+	totals, err := s.d.Repo.Totals(ctx, userID, f)
+	if err != nil {
+		return Summary{}, fmt.Errorf("entry: totals: %w", err)
+	}
+
+	sum := Summary{Totals: totals}
+	for _, t := range totals {
+		sum.Count += t.Count
+	}
+
+	return sum, nil
 }
 
 // EarliestEntryDate is the earliest entry date of any user, for the exchange-rate backfill (#35).

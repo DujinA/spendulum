@@ -270,9 +270,12 @@ export interface paths {
         };
         /**
          * List entries
-         * @description All of the user's entries except deleted ones, newest entry date first;
+         * @description The user's entries except deleted ones, newest entry date first;
          *     entries on the same date are newest created first. Pass `nextCursor` from a page as `cursor`
-         *     to get the page after it.
+         *     to get the page after it, with the same search and filters.
+         *
+         *     Search and filters narrow the list to the entries that match all of
+         *     them; an absent one matches every entry.
          */
         get: operations["listEntries"];
         put?: never;
@@ -292,6 +295,29 @@ export interface paths {
          *     kept for 24 hours.
          */
         post: operations["createEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entries/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count and total the entries a search and filters match
+         * @description The number of entries `listEntries` lists for the same search and
+         *     filters, and their amounts as typed summed per kind and currency.
+         *     Refunds lower the expense total. A kind or currency without a
+         *     matching entry has no total.
+         */
+        get: operations["getEntrySummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -507,6 +533,22 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        EntrySummary: {
+            /** @description The number of matching entries. */
+            count: number;
+            /** @description Expense totals first, then income, each kind by currency code. */
+            totals: components["schemas"]["EntryTotal"][];
+        };
+        EntryTotal: {
+            kind: components["schemas"]["Kind"];
+            /** @description ISO 4217 code. */
+            currency: string;
+            /**
+             * Format: int64
+             * @description The sum of the matching entries' amounts in minor units of `currency`, as typed.
+             */
+            amount: number;
+        };
         EntryPage: {
             entries: components["schemas"]["Entry"][];
             /** @description Absent on the last page. */
@@ -642,6 +684,27 @@ export interface components {
         };
     };
     parameters: {
+        /**
+         * @description Matches an entry whose vendor name, category name or note contains
+         *     the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
+         *     that is a number, with an optional "." before the decimals and commas
+         *     grouping thousands, also matches the amount as typed, ignoring its
+         *     sign, to the digits given: "1780" finds 1,780.00 to 1,780.99, and
+         *     "1,780.8" finds 1,780.80 to 1,780.89.
+         */
+        EntrySearch: string;
+        /** @description Only entries of this kind. */
+        EntryKind: components["schemas"]["Kind"];
+        /** @description Only entries in one of these categories; repeat the parameter for each. */
+        EntryCategories: string[];
+        /** @description Only entries with this vendor. */
+        EntryVendor: string;
+        /** @description Only entries on this entry date or later. */
+        EntryFrom: string;
+        /** @description Only entries on this entry date or earlier. */
+        EntryTo: string;
+        /** @description Only refunds, the expenses with a negative amount. */
+        EntryRefunds: boolean;
         /** @description A key the client makes when the form opens and sends again on every retry. */
         IdempotencyKey: string;
     };
@@ -1041,6 +1104,27 @@ export interface operations {
     listEntries: {
         parameters: {
             query?: {
+                /**
+                 * @description Matches an entry whose vendor name, category name or note contains
+                 *     the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
+                 *     that is a number, with an optional "." before the decimals and commas
+                 *     grouping thousands, also matches the amount as typed, ignoring its
+                 *     sign, to the digits given: "1780" finds 1,780.00 to 1,780.99, and
+                 *     "1,780.8" finds 1,780.80 to 1,780.89.
+                 */
+                q?: components["parameters"]["EntrySearch"];
+                /** @description Only entries of this kind. */
+                kind?: components["parameters"]["EntryKind"];
+                /** @description Only entries in one of these categories; repeat the parameter for each. */
+                categoryId?: components["parameters"]["EntryCategories"];
+                /** @description Only entries with this vendor. */
+                vendorId?: components["parameters"]["EntryVendor"];
+                /** @description Only entries on this entry date or later. */
+                from?: components["parameters"]["EntryFrom"];
+                /** @description Only entries on this entry date or earlier. */
+                to?: components["parameters"]["EntryTo"];
+                /** @description Only refunds, the expenses with a negative amount. */
+                refunds?: components["parameters"]["EntryRefunds"];
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
                 /** @description The most entries a page holds. */
@@ -1094,6 +1178,50 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    getEntrySummary: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Matches an entry whose vendor name, category name or note contains
+                 *     the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
+                 *     that is a number, with an optional "." before the decimals and commas
+                 *     grouping thousands, also matches the amount as typed, ignoring its
+                 *     sign, to the digits given: "1780" finds 1,780.00 to 1,780.99, and
+                 *     "1,780.8" finds 1,780.80 to 1,780.89.
+                 */
+                q?: components["parameters"]["EntrySearch"];
+                /** @description Only entries of this kind. */
+                kind?: components["parameters"]["EntryKind"];
+                /** @description Only entries in one of these categories; repeat the parameter for each. */
+                categoryId?: components["parameters"]["EntryCategories"];
+                /** @description Only entries with this vendor. */
+                vendorId?: components["parameters"]["EntryVendor"];
+                /** @description Only entries on this entry date or later. */
+                from?: components["parameters"]["EntryFrom"];
+                /** @description Only entries on this entry date or earlier. */
+                to?: components["parameters"]["EntryTo"];
+                /** @description Only refunds, the expenses with a negative amount. */
+                refunds?: components["parameters"]["EntryRefunds"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count and totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntrySummary"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     getEntry: {

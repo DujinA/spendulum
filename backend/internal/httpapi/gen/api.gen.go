@@ -137,6 +137,25 @@ type EntryPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
+// EntrySummary defines model for EntrySummary.
+type EntrySummary struct {
+	// Count The number of matching entries.
+	Count int `json:"count"`
+
+	// Totals Expense totals first, then income, each kind by currency code.
+	Totals []EntryTotal `json:"totals"`
+}
+
+// EntryTotal defines model for EntryTotal.
+type EntryTotal struct {
+	// Amount The sum of the matching entries' amounts in minor units of `currency`, as typed.
+	Amount int64 `json:"amount"`
+
+	// Currency ISO 4217 code.
+	Currency string `json:"currency"`
+	Kind     Kind   `json:"kind"`
+}
+
 // Kind defines model for Kind.
 type Kind string
 
@@ -271,6 +290,27 @@ type VendorNameTaken struct {
 	Vendor Vendor  `json:"vendor"`
 }
 
+// EntryCategories defines model for EntryCategories.
+type EntryCategories = []openapi_types.UUID
+
+// EntryFrom defines model for EntryFrom.
+type EntryFrom = openapi_types.Date
+
+// EntryKind defines model for EntryKind.
+type EntryKind = Kind
+
+// EntryRefunds defines model for EntryRefunds.
+type EntryRefunds = bool
+
+// EntrySearch defines model for EntrySearch.
+type EntrySearch = string
+
+// EntryTo defines model for EntryTo.
+type EntryTo = openapi_types.Date
+
+// EntryVendor defines model for EntryVendor.
+type EntryVendor = openapi_types.UUID
+
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
@@ -306,6 +346,32 @@ type CreateCategoryParams struct {
 
 // ListEntriesParams defines parameters for ListEntries.
 type ListEntriesParams struct {
+	// Q Matches an entry whose vendor name, category name or note contains
+	// the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
+	// that is a number, with an optional "." before the decimals and commas
+	// grouping thousands, also matches the amount as typed, ignoring its
+	// sign, to the digits given: "1780" finds 1,780.00 to 1,780.99, and
+	// "1,780.8" finds 1,780.80 to 1,780.89.
+	Q *EntrySearch `form:"q,omitempty" json:"q,omitempty"`
+
+	// Kind Only entries of this kind.
+	Kind *EntryKind `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// CategoryId Only entries in one of these categories; repeat the parameter for each.
+	CategoryId *EntryCategories `form:"categoryId,omitempty" json:"categoryId,omitempty"`
+
+	// VendorId Only entries with this vendor.
+	VendorId *EntryVendor `form:"vendorId,omitempty" json:"vendorId,omitempty"`
+
+	// From Only entries on this entry date or later.
+	From *EntryFrom `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only entries on this entry date or earlier.
+	To *EntryTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// Refunds Only refunds, the expenses with a negative amount.
+	Refunds *EntryRefunds `form:"refunds,omitempty" json:"refunds,omitempty"`
+
 	// Cursor The `nextCursor` of the previous page.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -317,6 +383,35 @@ type ListEntriesParams struct {
 type CreateEntryParams struct {
 	// IdempotencyKey A key the client makes when the form opens and sends again on every retry.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// GetEntrySummaryParams defines parameters for GetEntrySummary.
+type GetEntrySummaryParams struct {
+	// Q Matches an entry whose vendor name, category name or note contains
+	// the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
+	// that is a number, with an optional "." before the decimals and commas
+	// grouping thousands, also matches the amount as typed, ignoring its
+	// sign, to the digits given: "1780" finds 1,780.00 to 1,780.99, and
+	// "1,780.8" finds 1,780.80 to 1,780.89.
+	Q *EntrySearch `form:"q,omitempty" json:"q,omitempty"`
+
+	// Kind Only entries of this kind.
+	Kind *EntryKind `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// CategoryId Only entries in one of these categories; repeat the parameter for each.
+	CategoryId *EntryCategories `form:"categoryId,omitempty" json:"categoryId,omitempty"`
+
+	// VendorId Only entries with this vendor.
+	VendorId *EntryVendor `form:"vendorId,omitempty" json:"vendorId,omitempty"`
+
+	// From Only entries on this entry date or later.
+	From *EntryFrom `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only entries on this entry date or earlier.
+	To *EntryTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// Refunds Only refunds, the expenses with a negative amount.
+	Refunds *EntryRefunds `form:"refunds,omitempty" json:"refunds,omitempty"`
 }
 
 // ListVendorsParams defines parameters for ListVendors.
@@ -381,6 +476,9 @@ type ServerInterface interface {
 	// CreateEntry Record an expense or an income
 	// (POST /api/entries)
 	CreateEntry(w http.ResponseWriter, r *http.Request, params CreateEntryParams)
+	// GetEntrySummary Count and total the entries a search and filters match
+	// (GET /api/entries/summary)
+	GetEntrySummary(w http.ResponseWriter, r *http.Request, params GetEntrySummaryParams)
 	// DeleteEntry Delete an entry
 	// (DELETE /api/entries/{id})
 	DeleteEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -601,6 +699,97 @@ func (siw *ServerInterfaceWrapper) ListEntries(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListEntriesParams
 
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "categoryId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "categoryId", r.URL.Query(), &params.CategoryId, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "categoryId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "categoryId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vendorId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vendorId", r.URL.Query(), &params.VendorId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vendorId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vendorId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "refunds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "refunds", r.URL.Query(), &params.Refunds, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "refunds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refunds", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "cursor" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -674,6 +863,117 @@ func (siw *ServerInterfaceWrapper) CreateEntry(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateEntry(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEntrySummary operation middleware
+func (siw *ServerInterfaceWrapper) GetEntrySummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetEntrySummaryParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "categoryId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "categoryId", r.URL.Query(), &params.CategoryId, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "categoryId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "categoryId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vendorId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vendorId", r.URL.Query(), &params.VendorId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vendorId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vendorId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "refunds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "refunds", r.URL.Query(), &params.Refunds, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "refunds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refunds", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEntrySummary(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1144,6 +1444,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/currencies", wrapper.ListCurrencies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries", wrapper.ListEntries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/entries", wrapper.CreateEntry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries/summary", wrapper.GetEntrySummary)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/entries/{id}", wrapper.DeleteEntry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries/{id}", wrapper.GetEntry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/entries/{id}", wrapper.UpdateEntry)
@@ -1776,6 +2077,60 @@ func (response CreateEntry422ApplicationProblemPlusJSONResponse) VisitCreateEntr
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntrySummaryRequestObject struct {
+	Params GetEntrySummaryParams
+}
+
+type GetEntrySummaryResponseObject interface {
+	VisitGetEntrySummaryResponse(w http.ResponseWriter) error
+}
+
+type GetEntrySummary200JSONResponse EntrySummary
+
+func (response GetEntrySummary200JSONResponse) VisitGetEntrySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntrySummary400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetEntrySummary400ApplicationProblemPlusJSONResponse) VisitGetEntrySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntrySummary401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetEntrySummary401ApplicationProblemPlusJSONResponse) VisitGetEntrySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2784,6 +3139,9 @@ type StrictServerInterface interface {
 	// CreateEntry Record an expense or an income
 	// (POST /api/entries)
 	CreateEntry(ctx context.Context, request CreateEntryRequestObject) (CreateEntryResponseObject, error)
+	// GetEntrySummary Count and total the entries a search and filters match
+	// (GET /api/entries/summary)
+	GetEntrySummary(ctx context.Context, request GetEntrySummaryRequestObject) (GetEntrySummaryResponseObject, error)
 	// DeleteEntry Delete an entry
 	// (DELETE /api/entries/{id})
 	DeleteEntry(ctx context.Context, request DeleteEntryRequestObject) (DeleteEntryResponseObject, error)
@@ -3092,6 +3450,32 @@ func (sh *strictHandler) CreateEntry(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateEntryResponseObject); ok {
 		if err := validResponse.VisitCreateEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEntrySummary operation middleware
+func (sh *strictHandler) GetEntrySummary(w http.ResponseWriter, r *http.Request, params GetEntrySummaryParams) {
+	var request GetEntrySummaryRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEntrySummary(ctx, request.(GetEntrySummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEntrySummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEntrySummaryResponseObject); ok {
+		if err := validResponse.VisitGetEntrySummaryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
