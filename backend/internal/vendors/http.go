@@ -2,6 +2,7 @@ package vendors
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/DujinA/spendulum/backend/internal/auth"
@@ -21,8 +22,13 @@ func NewHandler(svc *Service) Handler {
 func (h Handler) ListVendors(ctx context.Context, req gen.ListVendorsRequestObject) (gen.ListVendorsResponseObject, error) {
 	session, _ := auth.SessionFrom(ctx)
 
-	kind := category.Kind(req.Params.Kind)
-	if kind != category.Expense && kind != category.Income {
+	// Without a kind, entries of either kind count.
+	var kind category.Kind
+	if req.Params.Kind != nil {
+		kind = category.Kind(*req.Params.Kind)
+	}
+
+	if kind != "" && kind != category.Expense && kind != category.Income {
 		return gen.ListVendors400ApplicationProblemPlusJSONResponse{
 			BadRequestApplicationProblemPlusJSONResponse: gen.BadRequestApplicationProblemPlusJSONResponse(
 				problem.New(http.StatusBadRequest, "The kind must be expense or income."),
@@ -35,7 +41,7 @@ func (h Handler) ListVendors(ctx context.Context, req gen.ListVendorsRequestObje
 		name = *req.Params.Name
 	}
 
-	m, err := h.svc.Search(ctx, session.UserID, kind, name)
+	m, err := h.svc.Search(ctx, session.UserID, kind, name, req.Params.IncludeArchived != nil && *req.Params.IncludeArchived)
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +54,81 @@ func (h Handler) ListVendors(ctx context.Context, req gen.ListVendorsRequestObje
 	}
 
 	return out, nil
+}
+
+func (h Handler) UpdateVendor(ctx context.Context, req gen.UpdateVendorRequestObject) (gen.UpdateVendorResponseObject, error) {
+	session, _ := auth.SessionFrom(ctx)
+
+	v, err := h.svc.Update(ctx, session.UserID, req.Id, Change{Name: req.Body.Name, Archived: req.Body.Archived})
+
+	if rule, ok := errors.AsType[RuleError](err); ok {
+		return gen.UpdateVendor422ApplicationProblemPlusJSONResponse{UnprocessableContentApplicationProblemPlusJSONResponse: unprocessable(rule)}, nil
+	}
+
+	if taken, ok := errors.AsType[NameTakenError](err); ok {
+		p := problem.New(http.StatusConflict, taken.Error())
+
+		return gen.UpdateVendor409ApplicationProblemPlusJSONResponse{
+			Type: p.Type, Title: p.Title, Status: p.Status, Detail: p.Detail, Vendor: toJSON(taken.Vendor),
+		}, nil
+	}
+
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return gen.UpdateVendor404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: notFound()}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.UpdateVendor200JSONResponse(toJSON(v)), nil
+}
+
+func unprocessable(rule RuleError) gen.UnprocessableContentApplicationProblemPlusJSONResponse {
+	return gen.UnprocessableContentApplicationProblemPlusJSONResponse(problem.New(http.StatusUnprocessableEntity, rule.Error()))
+}
+
+func notFound() gen.NotFoundApplicationProblemPlusJSONResponse {
+	return gen.NotFoundApplicationProblemPlusJSONResponse(problem.New(http.StatusNotFound, ""))
+}
+
+func (h Handler) DeleteVendor(ctx context.Context, req gen.DeleteVendorRequestObject) (gen.DeleteVendorResponseObject, error) {
+	session, _ := auth.SessionFrom(ctx)
+
+	err := h.svc.Delete(ctx, session.UserID, req.Id)
+
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return gen.DeleteVendor404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: notFound()}, nil
+	case errors.Is(err, ErrInUse):
+		return gen.DeleteVendor409ApplicationProblemPlusJSONResponse{
+			ConflictApplicationProblemPlusJSONResponse: gen.ConflictApplicationProblemPlusJSONResponse(problem.New(
+				http.StatusConflict, "This vendor has entries, so it cannot be deleted. Archive it or merge it into another vendor instead.",
+			)),
+		}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.DeleteVendor204Response{}, nil
+}
+
+func (h Handler) MergeVendor(ctx context.Context, req gen.MergeVendorRequestObject) (gen.MergeVendorResponseObject, error) {
+	session, _ := auth.SessionFrom(ctx)
+
+	err := h.svc.Merge(ctx, session.UserID, req.Id, req.Body.SurvivorId)
+
+	if rule, ok := errors.AsType[RuleError](err); ok {
+		return gen.MergeVendor422ApplicationProblemPlusJSONResponse{UnprocessableContentApplicationProblemPlusJSONResponse: unprocessable(rule)}, nil
+	}
+
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return gen.MergeVendor404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: notFound()}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.MergeVendor204Response{}, nil
 }
 
 func toJSONs(vs []Vendor) []gen.Vendor {

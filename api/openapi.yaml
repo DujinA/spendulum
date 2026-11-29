@@ -261,10 +261,11 @@ paths:
   /api/vendors:
     get:
       operationId: listVendors
-      summary: The vendors the Vendor sheet offers
+      summary: List vendors
       description: |
-        The user's vendors for an entry of the given kind, each with its number
-        of entries of that kind and the category and currency of the latest one.
+        The user's vendors, each with its number of entries and the category
+        and currency of the latest one; deleted entries are not counted. With
+        `kind`, only entries of that kind count, as the Vendor sheet needs.
         Names are compared by their key: lowercase, without diacritics, letters
         and digits only.
 
@@ -277,19 +278,27 @@ paths:
           characters, are up to 3 other vendors, archived or not, whose key is
           within Damerau-Levenshtein distance 2 (an adjacent swap counts as 1),
           closest first.
+
+        With `includeArchived`, `vendors` holds the archived ones too, as
+        More → Vendors needs.
       tags: [vendors]
       parameters:
         - name: kind
           in: query
-          required: true
-          description: The kind of the entry being recorded; use counts and the latest entry are of this kind.
+          description: The kind of the entry being recorded; use counts and the latest entry are of this kind. Without it, entries of either kind count.
           schema:
             $ref: "#/components/schemas/Kind"
         - name: name
           in: query
-          description: The name typed in the Vendor sheet.
+          description: The name typed in the search box.
           schema:
             type: string
+        - name: includeArchived
+          in: query
+          description: Also list archived vendors in `vendors`.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: The vendors that match the name.
@@ -301,6 +310,115 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/vendors/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateVendor
+      summary: Rename, archive or unarchive a vendor
+      description: |
+        Changes only the fields sent. A name is stored trimmed, and the
+        vendor's entries show the new one. A name with the same key as another
+        of the user's vendors answers 409 naming that vendor, which this one can
+        be merged into instead; a name with the vendor's own key renames it.
+
+        An archived vendor is left out of the Vendor sheet's list, but its exact
+        name still finds it, and an entry that uses it unarchives it.
+      tags: [vendors]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VendorChange"
+      responses:
+        "200":
+          description: The vendor after the change, with use counts of either kind.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vendor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Another vendor has the name's key; `vendor` is that vendor.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/VendorNameTaken"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableContent"
+    delete:
+      operationId: deleteVendor
+      summary: Delete a vendor that has no entries
+      description: |
+        A vendor with entries, deleted entries included, cannot be deleted and
+        answers 409; archive it or merge it into another vendor instead.
+      tags: [vendors]
+      responses:
+        "204":
+          description: The vendor is deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/vendors/{id}/merge:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The vendor that is merged and stops existing.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: mergeVendor
+      summary: Merge a vendor into another
+      description: |
+        Moves every entry of the vendor, deleted entries included, to the
+        survivor and deletes the vendor, in one database transaction. The
+        survivor keeps its name and whether it is archived. There is no undo,
+        and the merged vendor's name does not lead to the survivor afterwards.
+
+        Merging a vendor into itself answers 422. When either vendor is not one
+        of the user's, nothing changes and the answer is 404.
+      tags: [vendors]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VendorMerge"
+      responses:
+        "204":
+          description: The vendor is merged into the survivor.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableContent"
   /api/currencies:
     get:
       operationId: listCurrencies
@@ -773,16 +891,18 @@ components:
           type: string
         archived:
           type: boolean
+          description: Left out of the Vendor sheet's list, still on its entries.
         useCount:
           type: integer
-          description: The number of the user's entries of the requested kind with this vendor.
+          description: The number of the user's entries with this vendor, deleted ones not counted; of the requested kind when there is one.
         latest:
           $ref: "#/components/schemas/LatestUse"
     LatestUse:
       type: object
       description: |
-        The category and currency of the vendor's latest entry of the requested
-        kind, latest by entry date, then creation time. Absent when it has none.
+        The category and currency of the vendor's latest entry, of the
+        requested kind when there is one, latest by entry date, then creation
+        time. Absent when it has none, and in the answer to a change.
       required: [categoryId, categoryName, currency]
       properties:
         categoryId:
@@ -807,6 +927,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Vendor"
+    VendorChange:
+      type: object
+      properties:
+        name:
+          type: string
+        archived:
+          type: boolean
+    VendorMerge:
+      type: object
+      required: [survivorId]
+      properties:
+        survivorId:
+          type: string
+          format: uuid
+          description: The vendor that takes the entries.
+    VendorNameTaken:
+      description: A problem details object naming the vendor that has the name's key.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [vendor]
+          properties:
+            vendor:
+              $ref: "#/components/schemas/Vendor"
     Credentials:
       type: object
       required: [email, password]

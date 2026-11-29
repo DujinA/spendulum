@@ -2,12 +2,21 @@ package vendors
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/DujinA/spendulum/backend/internal/category"
 	"github.com/DujinA/spendulum/backend/internal/platform/db/gen"
+)
+
+const (
+	uniqueViolation     = "23505"
+	foreignKeyViolation = "23503"
+	keyConstraint       = "vendors_user_id_key_key"
 )
 
 type Postgres struct {
@@ -27,12 +36,66 @@ func (p *Postgres) Use(ctx context.Context, userID uuid.UUID, v Vendor) (uuid.UU
 	return id, nil
 }
 
-func (p *Postgres) Archive(ctx context.Context, userID, id uuid.UUID) error {
-	n, err := p.q.ArchiveVendor(ctx, gen.ArchiveVendorParams{UserID: userID, ID: id})
+func (p *Postgres) Get(ctx context.Context, userID, id uuid.UUID) (Vendor, error) {
+	r, err := p.q.Vendor(ctx, gen.VendorParams{UserID: userID, ID: id})
+
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Vendor{}, ErrNotFound
+	case err != nil:
+		return Vendor{}, fmt.Errorf("vendors: select one: %w", err)
+	}
+
+	return Vendor{ID: r.ID, Name: r.Name, Key: r.Key, Archived: r.Archived, UseCount: int(r.UseCount)}, nil
+}
+
+func (p *Postgres) ByKey(ctx context.Context, userID uuid.UUID, key string) (Vendor, error) {
+	r, err := p.q.VendorByKey(ctx, gen.VendorByKeyParams{UserID: userID, Key: key})
+
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Vendor{}, ErrNotFound
+	case err != nil:
+		return Vendor{}, fmt.Errorf("vendors: select by key: %w", err)
+	}
+
+	return Vendor{ID: r.ID, Name: r.Name, Key: r.Key, Archived: r.Archived, UseCount: int(r.UseCount)}, nil
+}
+
+func (p *Postgres) Update(ctx context.Context, userID uuid.UUID, v Vendor) error {
+	n, err := p.q.UpdateVendor(ctx, gen.UpdateVendorParams{UserID: userID, ID: v.ID, Name: v.Name, Key: v.Key, Archived: v.Archived})
+
+	switch {
+	case isKeyTaken(err):
+		return errNameTaken
+	case err != nil:
+		return fmt.Errorf("vendors: update: %w", err)
+	case n == 0:
+		return ErrNotFound
+	}
+
+	return nil
+}
+
+func (p *Postgres) MoveEntries(ctx context.Context, userID, from, to uuid.UUID) error {
+	if err := p.q.MoveVendorEntries(ctx, gen.MoveVendorEntriesParams{UserID: userID, FromID: from, ToID: to}); err != nil {
+		return fmt.Errorf("vendors: move entries: %w", err)
+	}
+
+	return nil
+}
+
+// Every entry row, a deleted entry's too, holds a foreign key to its vendor, so a vendor with entries cannot go.
+func (p *Postgres) Delete(ctx context.Context, userID, id uuid.UUID) error {
+	n, err := p.q.DeleteVendor(ctx, gen.DeleteVendorParams{UserID: userID, ID: id})
+
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == foreignKeyViolation {
+		return ErrInUse
+	}
 
 	switch {
 	case err != nil:
-		return fmt.Errorf("vendors: archive: %w", err)
+		return fmt.Errorf("vendors: delete: %w", err)
 	case n == 0:
 		return ErrNotFound
 	}
@@ -67,4 +130,10 @@ func (p *Postgres) List(ctx context.Context, userID uuid.UUID, kind category.Kin
 	}
 
 	return out, nil
+}
+
+func isKeyTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+
+	return ok && pgErr.Code == uniqueViolation && pgErr.ConstraintName == keyConstraint
 }

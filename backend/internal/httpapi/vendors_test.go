@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/DujinA/spendulum/backend/internal/category"
-	"github.com/DujinA/spendulum/backend/internal/vendors"
 )
 
 type vendorJSON struct {
@@ -191,9 +190,7 @@ func TestAnArchivedVendorIsMatchedOrNearMatchedAndUnarchivedWhenUsed(t *testing.
 	archive := func(e entryWithVendorJSON) {
 		t.Helper()
 
-		if err := vendors.NewPostgres(a.db.Queries()).Archive(t.Context(), ana.id, uuid.MustParse(*e.VendorID)); err != nil {
-			t.Fatalf("Archive: %v", err)
-		}
+		assertStatus(t, a.changeVendor(t, ana, *e.VendorID, `{"archived":true}`), http.StatusOK)
 	}
 
 	knjizara := a.spend(t, ana, "Stara Knjižara", "2026-03-01")
@@ -286,12 +283,10 @@ func TestVendorsOfAnUnknownKindAnswer400(t *testing.T) {
 	a := newApp(t)
 	ana := a.owner(t, email)
 
-	for _, query := range []string{"?kind=transfer", ""} {
-		res := a.do(t, request{path: "/api/vendors" + query, cookie: ana.cookie})
+	res := a.do(t, request{path: "/api/vendors?kind=transfer", cookie: ana.cookie})
 
-		assertStatus(t, res, http.StatusBadRequest)
-		assertProblem(t, res, http.StatusBadRequest)
-	}
+	assertStatus(t, res, http.StatusBadRequest)
+	assertProblem(t, res, http.StatusBadRequest)
 }
 
 func TestOneUsersVendorsNeverMatchNorSuggestForAnother(t *testing.T) {

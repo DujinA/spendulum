@@ -3,6 +3,7 @@ package vendors
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -21,6 +22,18 @@ const (
 var (
 	ErrNotFound  = errors.New("vendors: not found")
 	ErrBlankName = errors.New("vendors: a name needs a letter or a digit")
+	ErrInUse     = errors.New("vendors: has entries")
+)
+
+// A RuleError is a request that breaks a rule of the domain; its message is shown to the user.
+type RuleError string
+
+func (e RuleError) Error() string { return string(e) }
+
+const (
+	ErrNameRequired    RuleError = "A name is required."
+	ErrNameNoLetters   RuleError = "A name needs at least one letter or digit."
+	ErrMergeIntoItself RuleError = "A vendor cannot be merged into itself."
 )
 
 // A Vendor as seen for one kind of entry: how many entries of that kind name it, and what the latest of them had.
@@ -40,6 +53,41 @@ type LatestUse struct {
 	Currency     string
 }
 
+// NameTakenError is a rename to the key of another vendor, which the renamed one can be merged into instead.
+type NameTakenError struct {
+	Vendor Vendor
+}
+
+func (e NameTakenError) Error() string {
+	return fmt.Sprintf("A vendor named “%s” already exists.", e.Vendor.Name)
+}
+
+// A nil field stays as it is.
+type Change struct {
+	Name     *string
+	Archived *bool
+}
+
+func (v Vendor) with(ch Change) (Vendor, error) {
+	if ch.Name != nil {
+		v.Name = strings.TrimSpace(*ch.Name)
+		v.Key = namekey.Of(v.Name)
+
+		switch {
+		case v.Name == "":
+			return Vendor{}, ErrNameRequired
+		case v.Key == "":
+			return Vendor{}, ErrNameNoLetters
+		}
+	}
+
+	if ch.Archived != nil {
+		v.Archived = *ch.Archived
+	}
+
+	return v, nil
+}
+
 type Matches struct {
 	Match   *Vendor
 	Vendors []Vendor
@@ -48,7 +96,8 @@ type Matches struct {
 }
 
 // Search finds what the Vendor sheet offers for a typed name; an empty name lists every unarchived vendor.
-func Search(all []Vendor, name string) Matches {
+// More → Vendors includes the archived ones in the list too.
+func Search(all []Vendor, name string, includeArchived bool) Matches {
 	key := namekey.Of(name)
 	m := Matches{Vendors: []Vendor{}, NearMatches: []Vendor{}}
 
@@ -58,7 +107,7 @@ func Search(all []Vendor, name string) Matches {
 		switch {
 		case key != "" && v.Key == key:
 			m.Match = &v
-		case !v.Archived && strings.Contains(v.Key, key):
+		case (includeArchived || !v.Archived) && strings.Contains(v.Key, key):
 			m.Vendors = append(m.Vendors, v)
 		default:
 			others = append(others, v)

@@ -60,7 +60,7 @@ func newApp(t *testing.T, opts ...appOption) *app {
 	settingsSvc := settings.NewService(settings.NewPostgres(d.Queries()))
 	categoryRepo := category.NewPostgres(d.Queries())
 	categorySvc := category.NewService(category.Deps{Repo: categoryRepo, Keys: categoryRepo, Tx: d, Now: a.clock})
-	vendorSvc := vendors.NewService(vendors.NewPostgres(d.Queries()))
+	vendorSvc := vendors.NewService(vendors.NewPostgres(d.Queries()), d)
 
 	a.auth = auth.NewService(auth.Deps{
 		Repo:     auth.NewPostgres(d.Queries()),

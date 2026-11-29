@@ -41,7 +41,7 @@ func newCategoryService(d *db.DB) *category.Service {
 func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 	q := d.Queries()
 	settingsSvc := settings.NewService(settings.NewPostgres(q))
-	vendorSvc := vendors.NewService(vendors.NewPostgres(q))
+	vendorSvc := vendors.NewService(vendors.NewPostgres(q), d)
 
 	return httpapi.Deps{
 		DB:         d,

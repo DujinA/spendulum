@@ -149,9 +149,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The vendors the Vendor sheet offers
-         * @description The user's vendors for an entry of the given kind, each with its number
-         *     of entries of that kind and the category and currency of the latest one.
+         * List vendors
+         * @description The user's vendors, each with its number of entries and the category
+         *     and currency of the latest one; deleted entries are not counted. With
+         *     `kind`, only entries of that kind count, as the Vendor sheet needs.
          *     Names are compared by their key: lowercase, without diacritics, letters
          *     and digits only.
          *
@@ -164,10 +165,75 @@ export interface paths {
          *       characters, are up to 3 other vendors, archived or not, whose key is
          *       within Damerau-Levenshtein distance 2 (an adjacent swap counts as 1),
          *       closest first.
+         *
+         *     With `includeArchived`, `vendors` holds the archived ones too, as
+         *     More → Vendors needs.
          */
         get: operations["listVendors"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vendors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a vendor that has no entries
+         * @description A vendor with entries, deleted entries included, cannot be deleted and
+         *     answers 409; archive it or merge it into another vendor instead.
+         */
+        delete: operations["deleteVendor"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename, archive or unarchive a vendor
+         * @description Changes only the fields sent. A name is stored trimmed, and the
+         *     vendor's entries show the new one. A name with the same key as another
+         *     of the user's vendors answers 409 naming that vendor, which this one can
+         *     be merged into instead; a name with the vendor's own key renames it.
+         *
+         *     An archived vendor is left out of the Vendor sheet's list, but its exact
+         *     name still finds it, and an entry that uses it unarchives it.
+         */
+        patch: operations["updateVendor"];
+        trace?: never;
+    };
+    "/api/vendors/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The vendor that is merged and stops existing. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge a vendor into another
+         * @description Moves every entry of the vendor, deleted entries included, to the
+         *     survivor and deletes the vendor, in one database transaction. The
+         *     survivor keeps its name and whether it is archived. There is no undo,
+         *     and the merged vendor's name does not lead to the survivor afterwards.
+         *
+         *     Merging a vendor into itself answers 422. When either vendor is not one
+         *     of the user's, nothing changes and the answer is 404.
+         */
+        post: operations["mergeVendor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -449,14 +515,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description Left out of the Vendor sheet's list, still on its entries. */
             archived: boolean;
-            /** @description The number of the user's entries of the requested kind with this vendor. */
+            /** @description The number of the user's entries with this vendor, deleted ones not counted; of the requested kind when there is one. */
             useCount: number;
             latest?: components["schemas"]["LatestUse"];
         };
         /**
-         * @description The category and currency of the vendor's latest entry of the requested
-         *     kind, latest by entry date, then creation time. Absent when it has none.
+         * @description The category and currency of the vendor's latest entry, of the
+         *     requested kind when there is one, latest by entry date, then creation
+         *     time. Absent when it has none, and in the answer to a change.
          */
         LatestUse: {
             /** Format: uuid */
@@ -469,6 +537,21 @@ export interface components {
             match?: components["schemas"]["Vendor"];
             vendors: components["schemas"]["Vendor"][];
             nearMatches: components["schemas"]["Vendor"][];
+        };
+        VendorChange: {
+            name?: string;
+            archived?: boolean;
+        };
+        VendorMerge: {
+            /**
+             * Format: uuid
+             * @description The vendor that takes the entries.
+             */
+            survivorId: string;
+        };
+        /** @description A problem details object naming the vendor that has the name's key. */
+        VendorNameTaken: components["schemas"]["Problem"] & {
+            vendor: components["schemas"]["Vendor"];
         };
         Credentials: {
             email: string;
@@ -809,11 +892,13 @@ export interface operations {
     };
     listVendors: {
         parameters: {
-            query: {
-                /** @description The kind of the entry being recorded; use counts and the latest entry are of this kind. */
-                kind: components["schemas"]["Kind"];
-                /** @description The name typed in the Vendor sheet. */
+            query?: {
+                /** @description The kind of the entry being recorded; use counts and the latest entry are of this kind. Without it, entries of either kind count. */
+                kind?: components["schemas"]["Kind"];
+                /** @description The name typed in the search box. */
                 name?: string;
+                /** @description Also list archived vendors in `vendors`. */
+                includeArchived?: boolean;
             };
             header?: never;
             path?: never;
@@ -832,6 +917,101 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteVendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vendor is deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    updateVendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorChange"];
+            };
+        };
+        responses: {
+            /** @description The vendor after the change, with use counts of either kind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vendor"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Another vendor has the name's key; `vendor` is that vendor. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["VendorNameTaken"];
+                };
+            };
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    mergeVendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The vendor that is merged and stops existing. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorMerge"];
+            };
+        };
+        responses: {
+            /** @description The vendor is merged into the survivor. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
         };
     };
     listCurrencies: {
