@@ -95,8 +95,7 @@ type Matches struct {
 	NearMatches []Vendor
 }
 
-// Search finds what the Vendor sheet offers for a typed name; an empty name lists every unarchived vendor.
-// More → Vendors includes the archived ones in the list too.
+// Search finds what the Vendor sheet offers for a typed name, an empty name listing every unarchived vendor; More → Vendors lists archived ones too.
 func Search(all []Vendor, name string, includeArchived bool) Matches {
 	key := namekey.Of(name)
 	m := Matches{Vendors: []Vendor{}, NearMatches: []Vendor{}}
