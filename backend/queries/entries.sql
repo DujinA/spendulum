@@ -10,26 +10,57 @@ JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
 WHERE e.user_id = $1 AND e.id = $2 AND e.deleted_at IS NULL;
 
+-- An absent cursor or filter matches every entry. EntryTotals repeats this filter; change both together.
 -- name: Entries :many
 SELECT e.id, e.kind, e.amount, e.currency, e.category_id, c.name AS category_name, e.vendor_id, v.name AS vendor_name,
     e.entry_date, e.note, e.created_at
 FROM entries e
 JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
+LEFT JOIN currencies cur ON cur.code = e.currency
 WHERE e.user_id = @user_id AND e.deleted_at IS NULL
+    AND (sqlc.narg(after_date)::date IS NULL
+        OR (e.entry_date, e.created_at, e.id) < (sqlc.narg(after_date)::date, sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
+    AND (sqlc.narg(kind)::text IS NULL OR e.kind = sqlc.narg(kind)::text)
+    AND (coalesce(cardinality(@category_ids::uuid[]), 0) = 0 OR e.category_id = ANY(@category_ids::uuid[]))
+    AND (sqlc.narg(vendor_id)::uuid IS NULL OR e.vendor_id = sqlc.narg(vendor_id)::uuid)
+    AND (sqlc.narg(from_date)::date IS NULL OR e.entry_date >= sqlc.narg(from_date)::date)
+    AND (sqlc.narg(to_date)::date IS NULL OR e.entry_date <= sqlc.narg(to_date)::date)
+    AND (NOT @refunds_only::boolean OR e.amount < 0)
+    AND (sqlc.narg(pattern)::text IS NULL
+        OR lower(unaccent(c.name)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
+        OR lower(unaccent(v.name)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
+        OR lower(unaccent(e.note)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
+        -- The number 1780.8 matches 1,780.80 to 1,780.89 in the entry's own currency; a currency not synced yet has 2 minor units.
+        OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= sqlc.narg(number)::text::numeric
+            AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
+                < sqlc.narg(number)::text::numeric + power(10::numeric, -scale(sqlc.narg(number)::text::numeric))))
 ORDER BY e.entry_date DESC, e.created_at DESC, e.id DESC
 LIMIT @max_rows;
 
--- name: EntriesAfter :many
-SELECT e.id, e.kind, e.amount, e.currency, e.category_id, c.name AS category_name, e.vendor_id, v.name AS vendor_name,
-    e.entry_date, e.note, e.created_at
+-- The entries Entries lists for the same filter, counted and summed per kind and currency as typed.
+-- name: EntryTotals :many
+SELECT e.kind, e.currency, count(*) AS entry_count, sum(e.amount)::bigint AS total
 FROM entries e
 JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
+LEFT JOIN currencies cur ON cur.code = e.currency
 WHERE e.user_id = @user_id AND e.deleted_at IS NULL
-    AND (e.entry_date, e.created_at, e.id) < (@entry_date::date, @created_at::timestamptz, @id::uuid)
-ORDER BY e.entry_date DESC, e.created_at DESC, e.id DESC
-LIMIT @max_rows;
+    AND (sqlc.narg(kind)::text IS NULL OR e.kind = sqlc.narg(kind)::text)
+    AND (coalesce(cardinality(@category_ids::uuid[]), 0) = 0 OR e.category_id = ANY(@category_ids::uuid[]))
+    AND (sqlc.narg(vendor_id)::uuid IS NULL OR e.vendor_id = sqlc.narg(vendor_id)::uuid)
+    AND (sqlc.narg(from_date)::date IS NULL OR e.entry_date >= sqlc.narg(from_date)::date)
+    AND (sqlc.narg(to_date)::date IS NULL OR e.entry_date <= sqlc.narg(to_date)::date)
+    AND (NOT @refunds_only::boolean OR e.amount < 0)
+    AND (sqlc.narg(pattern)::text IS NULL
+        OR lower(unaccent(c.name)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
+        OR lower(unaccent(v.name)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
+        OR lower(unaccent(e.note)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
+        OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= sqlc.narg(number)::text::numeric
+            AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
+                < sqlc.narg(number)::text::numeric + power(10::numeric, -scale(sqlc.narg(number)::text::numeric))))
+GROUP BY e.kind, e.currency
+ORDER BY e.kind, e.currency;
 
 -- name: UpdateEntry :execrows
 UPDATE entries

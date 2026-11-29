@@ -111,7 +111,7 @@ func TestEntriesAreListedNewestEntryDateFirstThenNewestCreatedFirst(t *testing.T
 	laterOnTheSecond := f.entry(t, user, cat, "2026-03-02", at(9))
 	want := []uuid.UUID{newest.ID, laterOnTheSecond.ID, firstOnTheSecond.ID, older.ID}
 
-	all, err := f.repo.List(t.Context(), user, nil, 10)
+	all, err := f.repo.List(t.Context(), user, entry.Filter{}, nil, 10)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestEntriesAreListedNewestEntryDateFirstThenNewestCreatedFirst(t *testing.T
 	assertIDs(t, all, want)
 
 	last := all[1]
-	after, err := f.repo.List(t.Context(), user, &entry.Cursor{EntryDate: last.EntryDate, CreatedAt: last.CreatedAt, ID: last.ID}, 10)
+	after, err := f.repo.List(t.Context(), user, entry.Filter{}, &entry.Cursor{EntryDate: last.EntryDate, CreatedAt: last.CreatedAt, ID: last.ID}, 10)
 	if err != nil {
 		t.Fatalf("List after: %v", err)
 	}
@@ -136,13 +136,13 @@ func TestOneUserNeverReadsAnotherUsersEntries(t *testing.T) {
 		t.Errorf("B's Get of A's entry = %v, want ErrNotFound", err)
 	}
 
-	if got, err := f.repo.List(t.Context(), b, nil, 10); err != nil || len(got) != 0 {
+	if got, err := f.repo.List(t.Context(), b, entry.Filter{}, nil, 10); err != nil || len(got) != 0 {
 		t.Errorf("B's List = %+v, %v; want none of A's entries", got, err)
 	}
 
 	bEntry := f.entry(t, b, f.category(t, b, category.Expense, "Groceries"), "2026-03-02", time.Now())
 
-	if got, err := f.repo.List(t.Context(), a, nil, 10); err != nil || len(got) != 1 || got[0].ID != aEntry.ID {
+	if got, err := f.repo.List(t.Context(), a, entry.Filter{}, nil, 10); err != nil || len(got) != 1 || got[0].ID != aEntry.ID {
 		t.Errorf("A's List = %+v, %v; want only A's entry", got, err)
 	}
 
@@ -350,14 +350,14 @@ func TestADeletedEntryLeavesEveryReadUntilRestoredWithTheSameID(t *testing.T) {
 		t.Errorf("Get of a deleted entry = %v, want ErrNotFound", err)
 	}
 
-	all, err := f.repo.List(t.Context(), user, nil, 10)
+	all, err := f.repo.List(t.Context(), user, entry.Filter{}, nil, 10)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
 
 	assertIDs(t, all, []uuid.UUID{kept.ID})
 
-	after, err := f.repo.List(t.Context(), user, &entry.Cursor{EntryDate: day(t, "2026-03-03"), CreatedAt: time.Now(), ID: uuid.Max}, 10)
+	after, err := f.repo.List(t.Context(), user, entry.Filter{}, &entry.Cursor{EntryDate: day(t, "2026-03-03"), CreatedAt: time.Now(), ID: uuid.Max}, 10)
 	if err != nil {
 		t.Fatalf("List after: %v", err)
 	}

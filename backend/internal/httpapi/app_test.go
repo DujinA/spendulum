@@ -61,6 +61,7 @@ func newApp(t *testing.T, opts ...appOption) *app {
 	categoryRepo := category.NewPostgres(d.Queries())
 	categorySvc := category.NewService(category.Deps{Repo: categoryRepo, Keys: categoryRepo, Tx: d, Now: a.clock})
 	vendorSvc := vendors.NewService(vendors.NewPostgres(d.Queries()))
+	entryRepo := entry.NewPostgres(d.Queries())
 
 	a.auth = auth.NewService(auth.Deps{
 		Repo:     auth.NewPostgres(d.Queries()),
@@ -80,7 +81,7 @@ func newApp(t *testing.T, opts ...appOption) *app {
 		Categories: category.NewHandler(categorySvc),
 		Vendors:    vendors.NewHandler(vendorSvc),
 		Entries: entry.NewHandler(entry.NewService(entry.Deps{
-			Repo: entry.NewPostgres(d.Queries()), Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Now: a.clock,
+			Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Now: a.clock,
 		}), logger),
 		Currencies: fx.NewHandler(fx.NewService(fx.Deps{Repo: fx.NewPostgres(d.Queries())})),
 	}

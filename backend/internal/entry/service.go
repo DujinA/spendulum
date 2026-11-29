@@ -13,7 +13,6 @@ import (
 )
 
 type Repository interface {
-	DeleteExpiredKeys(ctx context.Context, userID uuid.UUID, createdBefore time.Time) error
 	// Create answers ErrUnknownCategory when the user has no category with that id and kind.
 	Create(ctx context.Context, userID uuid.UUID, e Entry) error
 	// Update stores e's amount, category, vendor, entry date and note; ErrNotFound when the entry is deleted.
@@ -21,13 +20,19 @@ type Repository interface {
 	// Delete keeps the time of the first delete; deleting a deleted entry is no error.
 	Delete(ctx context.Context, userID, id uuid.UUID, at time.Time) error
 	Restore(ctx context.Context, userID, id uuid.UUID) error
+	Get(ctx context.Context, userID, id uuid.UUID) (Entry, error)
+	List(ctx context.Context, userID uuid.UUID, f Filter, after *Cursor, limit int) ([]Entry, error)
+	// Totals answers one Total per kind and currency that f matches, expense first, each kind by currency code.
+	Totals(ctx context.Context, userID uuid.UUID, f Filter) ([]Total, error)
+	// EarliestEntryDate reads across users; false when there is no entry.
+	EarliestEntryDate(ctx context.Context) (time.Time, bool, error)
+}
+
+type Keys interface {
+	DeleteExpiredKeys(ctx context.Context, userID uuid.UUID, createdBefore time.Time) error
 	// ClaimKey answers false when the user already holds the key.
 	ClaimKey(ctx context.Context, userID uuid.UUID, key string, requestHash []byte, entryID uuid.UUID, at time.Time) (bool, error)
 	Key(ctx context.Context, userID uuid.UUID, key string) (requestHash []byte, entryID uuid.UUID, err error)
-	Get(ctx context.Context, userID, id uuid.UUID) (Entry, error)
-	List(ctx context.Context, userID uuid.UUID, after *Cursor, limit int) ([]Entry, error)
-	// EarliestEntryDate reads across users; false when there is no entry.
-	EarliestEntryDate(ctx context.Context) (time.Time, bool, error)
 }
 
 type Vendors interface {
@@ -44,6 +49,7 @@ type Settings interface {
 
 type Deps struct {
 	Repo     Repository
+	Keys     Keys
 	Vendors  Vendors
 	Tx       Transactor
 	Settings Settings
@@ -90,7 +96,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, key string, n Ne
 
 	// Inserting before claiming the key lets a concurrent retry wait on the key, then roll back its own insert.
 	err = s.d.Tx.InTx(ctx, func(ctx context.Context) error {
-		if err := s.d.Repo.DeleteExpiredKeys(ctx, userID, now.Add(-KeyLifetime)); err != nil {
+		if err := s.d.Keys.DeleteExpiredKeys(ctx, userID, now.Add(-KeyLifetime)); err != nil {
 			return err //nolint:wrapcheck // wrapped below
 		}
 
@@ -107,7 +113,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, key string, n Ne
 			return err //nolint:wrapcheck // ErrUnknownCategory must reach the caller as is
 		}
 
-		claimed, err := s.d.Repo.ClaimKey(ctx, userID, key, hash, id, now)
+		claimed, err := s.d.Keys.ClaimKey(ctx, userID, key, hash, id, now)
 
 		switch {
 		case err != nil:
@@ -130,7 +136,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, key string, n Ne
 }
 
 func (s *Service) replay(ctx context.Context, userID uuid.UUID, key string, hash []byte) (Entry, error) {
-	held, entryID, err := s.d.Repo.Key(ctx, userID, key)
+	held, entryID, err := s.d.Keys.Key(ctx, userID, key)
 	if err != nil {
 		return Entry{}, fmt.Errorf("entry: read idempotency key: %w", err)
 	}
@@ -202,9 +208,13 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Entry, error) 
 	return s.d.Repo.Get(ctx, userID, id) //nolint:wrapcheck // ErrNotFound must reach the caller as is
 }
 
-// List answers one page in list order: newest entry date first, then newest created first.
-func (s *Service) List(ctx context.Context, userID uuid.UUID, after *Cursor, limit int) (Page, error) {
-	entries, err := s.d.Repo.List(ctx, userID, after, limit+1)
+// List answers one page of the entries f matches in list order: newest entry date first, then newest created first.
+func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter, after *Cursor, limit int) (Page, error) {
+	if err := f.check(); err != nil {
+		return Page{}, err
+	}
+
+	entries, err := s.d.Repo.List(ctx, userID, f, after, limit+1)
 	if err != nil {
 		return Page{}, fmt.Errorf("entry: list: %w", err)
 	}
@@ -219,6 +229,25 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, after *Cursor, lim
 		Entries: entries[:limit],
 		Next:    &Cursor{EntryDate: last.EntryDate, CreatedAt: last.CreatedAt, ID: last.ID},
 	}, nil
+}
+
+// Summarize counts the entries f matches and sums their amounts as typed per kind and currency (#36 converts them).
+func (s *Service) Summarize(ctx context.Context, userID uuid.UUID, f Filter) (Summary, error) {
+	if err := f.check(); err != nil {
+		return Summary{}, err
+	}
+
+	totals, err := s.d.Repo.Totals(ctx, userID, f)
+	if err != nil {
+		return Summary{}, fmt.Errorf("entry: totals: %w", err)
+	}
+
+	sum := Summary{Totals: totals}
+	for _, t := range totals {
+		sum.Count += t.Count
+	}
+
+	return sum, nil
 }
 
 // EarliestEntryDate is the earliest entry date of any user, for the exchange-rate backfill (#35).

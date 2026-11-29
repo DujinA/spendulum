@@ -47,7 +47,7 @@ type Entry struct {
 	Note       string
 	CreatedAt  time.Time
 	VendorID   *uuid.UUID
-	DeletedAt  pgtype.Timestamptz
+	DeletedAt  *time.Time
 }
 
 type ExchangeRate struct {

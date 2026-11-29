@@ -86,7 +86,14 @@ func (h Handler) ListEntries(ctx context.Context, req gen.ListEntriesRequestObje
 		after = &c
 	}
 
-	page, err := h.svc.List(ctx, session.UserID, after, limit)
+	p := req.Params
+	f := filterOf(gen.GetEntrySummaryParams{Q: p.Q, Kind: p.Kind, CategoryId: p.CategoryId, VendorId: p.VendorId, From: p.From, To: p.To, Refunds: p.Refunds})
+
+	page, err := h.svc.List(ctx, session.UserID, f, after, limit)
+	if rule, ok := errors.AsType[RuleError](err); ok {
+		return listBadRequest(rule.Error()), nil
+	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +109,55 @@ func (h Handler) ListEntries(ctx context.Context, req gen.ListEntriesRequestObje
 	}
 
 	return out, nil
+}
+
+func (h Handler) GetEntrySummary(ctx context.Context, req gen.GetEntrySummaryRequestObject) (gen.GetEntrySummaryResponseObject, error) {
+	session, _ := auth.SessionFrom(ctx)
+
+	sum, err := h.svc.Summarize(ctx, session.UserID, filterOf(req.Params))
+	if rule, ok := errors.AsType[RuleError](err); ok {
+		return gen.GetEntrySummary400ApplicationProblemPlusJSONResponse{
+			BadRequestApplicationProblemPlusJSONResponse: gen.BadRequestApplicationProblemPlusJSONResponse(problem.New(http.StatusBadRequest, rule.Error())),
+		}, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	out := gen.GetEntrySummary200JSONResponse{Count: sum.Count, Totals: make([]gen.EntryTotal, len(sum.Totals))}
+	for i, t := range sum.Totals {
+		out.Totals[i] = gen.EntryTotal{Kind: gen.Kind(t.Kind), Currency: t.Currency, Amount: t.Amount}
+	}
+
+	return out, nil
+}
+
+// filterOf reads the search and filters, which listEntries and getEntrySummary share.
+func filterOf(p gen.GetEntrySummaryParams) Filter {
+	f := Filter{Text: valueOf(p.Q), RefundsOnly: p.Refunds != nil && *p.Refunds}
+
+	if p.Kind != nil {
+		f.Kind = category.Kind(*p.Kind)
+	}
+
+	if p.CategoryId != nil {
+		f.CategoryIDs = *p.CategoryId
+	}
+
+	if p.VendorId != nil {
+		f.VendorID = *p.VendorId
+	}
+
+	if p.From != nil {
+		f.From = p.From.Time
+	}
+
+	if p.To != nil {
+		f.To = p.To.Time
+	}
+
+	return f
 }
 
 func (h Handler) GetEntry(ctx context.Context, req gen.GetEntryRequestObject) (gen.GetEntryResponseObject, error) {

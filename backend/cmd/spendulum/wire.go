@@ -42,6 +42,7 @@ func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 	q := d.Queries()
 	settingsSvc := settings.NewService(settings.NewPostgres(q))
 	vendorSvc := vendors.NewService(vendors.NewPostgres(q))
+	entryRepo := entry.NewPostgres(q)
 
 	return httpapi.Deps{
 		DB:         d,
@@ -52,7 +53,7 @@ func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 		Categories: category.NewHandler(newCategoryService(d)),
 		Vendors:    vendors.NewHandler(vendorSvc),
 		Entries: entry.NewHandler(entry.NewService(entry.Deps{
-			Repo: entry.NewPostgres(q), Vendors: vendorSvc, Tx: d, Settings: settingsSvc,
+			Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc,
 		}), logger),
 		Currencies: fx.NewHandler(fx.NewService(fx.Deps{Repo: fx.NewPostgres(q)})),
 	}
