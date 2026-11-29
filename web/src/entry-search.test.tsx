@@ -138,6 +138,19 @@ describe("filtering the entry list", () => {
     expect(screen.getByRole("button", { name: /^Filters/ })).toHaveTextContent("5");
   });
 
+  it("keeps showing a vendor from the URL that the picker does not offer, such as an archived one", async () => {
+    setup(`/entries?vendor=${maxi.id}`);
+    await expectTitles(["Maxi"]);
+    // Maxi is archived now, so the vendor list leaves it out.
+    fakeEntriesApi({ vendors: { expense: [kafeterija] }, entries: [] });
+
+    const panel = await openFilters();
+    const vendor = within(panel).getByRole("combobox", { name: "Vendor" });
+
+    expect(vendor).toHaveValue(maxi.id);
+    expect(within(vendor).getByRole("option", { selected: true })).toHaveTextContent("Maxi");
+  });
+
   it("offers archived categories too, marked as archived", async () => {
     setup();
     const panel = await openFilters();

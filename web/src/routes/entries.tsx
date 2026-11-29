@@ -146,7 +146,8 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
   };
   // The location changes at once, while search follows when the list for it has loaded.
   const latest = validateEntriesSearch(useLocation({ select: (location) => location.search as Record<string, unknown> }));
-  const days = byDay(entries.data.pages.flatMap((page) => page.entries));
+  const listed = entries.data.pages.flatMap((page) => page.entries);
+  const days = byDay(listed);
   const sentinel = useWhenVisible(() => {
     void entries.fetchNextPage();
   }, entries.hasNextPage && !entries.isFetching && !entries.isFetchNextPageError);
@@ -237,6 +238,7 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
       <EntryFilters
         open={filtersOpen}
         search={latest}
+        vendorName={listed.find((e) => e.vendorId === latest.vendor)?.vendorName}
         onChange={update}
         onClose={() => {
           setFiltersOpen(false);

@@ -18,18 +18,21 @@ const selectClass = "border-input dark:bg-input/30 h-11 w-full rounded-md border
 export function EntryFilters({
   open,
   search,
+  vendorName,
   onChange,
   onClose,
 }: {
   open: boolean;
   search: EntriesSearch;
+  // The filtered vendor's name from the listed entries, for a vendor the picker does not offer.
+  vendorName: string | undefined;
   onChange: (change: (latest: EntriesSearch) => EntriesSearch) => void;
   onClose: () => void;
 }) {
   return (
     <EntrySheet title="Filters" open={open} onClose={onClose}>
       <Suspense fallback={<p className="text-muted-foreground px-4 py-3">Loading…</p>}>
-        <FilterFields search={search} onChange={onChange} />
+        <FilterFields search={search} vendorName={vendorName} onChange={onChange} />
       </Suspense>
     </EntrySheet>
   );
@@ -43,9 +46,11 @@ const kindChoices: { kind: Kind | undefined; label: string }[] = [
 
 function FilterFields({
   search,
+  vendorName,
   onChange,
 }: {
   search: EntriesSearch;
+  vendorName: string | undefined;
   onChange: (change: (latest: EntriesSearch) => EntriesSearch) => void;
 }) {
   const api = useApi();
@@ -58,7 +63,11 @@ function FilterFields({
   const vendorLabel = vendorLabelFor(search.kind ?? "expense");
   const picked = new Set(search.category);
   const offered = categories.filter((c) => search.kind === undefined || c.kind === search.kind);
-  const vendorChoices = vendors.vendors.toSorted((a, b) => a.name.localeCompare(b.name));
+  const vendorChoices: { id: string; name: string }[] = vendors.vendors.toSorted((a, b) => a.name.localeCompare(b.name));
+  // An archived vendor is not offered, but one in the URL stays shown.
+  if (search.vendor !== undefined && !vendorChoices.some((v) => v.id === search.vendor)) {
+    vendorChoices.unshift({ id: search.vendor, name: vendorName ?? `Selected ${vendorLabel.toLowerCase()}` });
+  }
   const set = (change: Partial<EntriesSearch>) => {
     onChange((latest) => ({ ...latest, ...change }));
   };
