@@ -54,6 +54,7 @@ type Entry = components["schemas"]["Entry"];
 type NewEntry = components["schemas"]["NewEntry"];
 type EntryChange = components["schemas"]["EntryChange"];
 type EntryPage = components["schemas"]["EntryPage"];
+type EntrySummary = components["schemas"]["EntrySummary"];
 type Kind = components["schemas"]["Kind"];
 type Vendor = components["schemas"]["Vendor"];
 type VendorMatches = components["schemas"]["VendorMatches"];
@@ -67,7 +68,7 @@ export const testCurrencies: Currency[] = [
   { code: "USD", minorUnits: 2 },
 ];
 
-function fakeCategory(id: number, kind: Category["kind"], name: string, fields: Partial<Category> = {}): Category {
+export function fakeCategory(id: number, kind: Category["kind"], name: string, fields: Partial<Category> = {}): Category {
   return { id: `0195f3a0-0000-7000-8000-${String(id).padStart(12, "0")}`, kind, name, note: "", archived: false, ...fields };
 }
 
@@ -164,6 +165,9 @@ export function fakeEntriesApi({
       };
     },
     listRequests: 0,
+    // The search and filters of each list and summary request.
+    listSearches: [] as URLSearchParams[],
+    summarySearches: [] as URLSearchParams[],
     failLists: 0,
     failCreates: 0,
     failDeletes: 0,
@@ -235,8 +239,10 @@ export function fakeEntriesApi({
         state.failLists--;
         return problem(503, "Service Unavailable", "");
       }
-      const start = Number(new URL(request.url).searchParams.get("cursor") ?? "0");
-      const all = sorted();
+      const params = new URL(request.url).searchParams;
+      state.listSearches.push(params);
+      const start = Number(params.get("cursor") ?? "0");
+      const all = sorted().filter((e) => matches(e, params));
       const page: EntryPage = { entries: all.slice(start, start + pageSize) };
       if (start + pageSize < all.length) page.nextCursor = String(start + pageSize);
       return HttpResponse.json<EntryPage>(page);
@@ -269,6 +275,19 @@ export function fakeEntriesApi({
       state.entries.push(entry);
       if (idempotencyKey !== null) byKey.set(idempotencyKey, entry);
       return HttpResponse.json<Entry>(entry, { status: 201 });
+    }),
+    // Before /api/entries/:id, which would take "summary" for an id.
+    http.get("*/api/entries/summary", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      state.summarySearches.push(params);
+      const matched = sorted().filter((e) => matches(e, params));
+      const totals: EntrySummary["totals"] = [];
+      for (const e of matched.toSorted((a, b) => a.kind.localeCompare(b.kind) || a.currency.localeCompare(b.currency))) {
+        const last = totals.at(-1);
+        if (last?.kind === e.kind && last.currency === e.currency) last.amount += e.amount;
+        else totals.push({ kind: e.kind, currency: e.currency, amount: e.amount });
+      }
+      return HttpResponse.json<EntrySummary>({ count: matched.length, totals });
     }),
     http.get<{ id: string }>("*/api/entries/:id", ({ params }) => {
       const entry = live(params.id);
@@ -316,6 +335,30 @@ export function fakeEntriesApi({
   );
 
   return state;
+}
+
+// Lowercase without diacritics, so "soljica" finds "Šoljica".
+function searchKey(text: string) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLowerCase();
+}
+
+// The server's search and filters, except that the fake's text matches no amounts.
+function matches(entry: Entry, params: URLSearchParams) {
+  const q = params.get("q")?.trim();
+  const categories = params.getAll("categoryId");
+  const kind = params.get("kind");
+  const vendor = params.get("vendorId");
+  const from = params.get("from");
+  const to = params.get("to");
+  return (
+    (!q || [entry.vendorName ?? "", entry.categoryName, entry.note].some((text) => searchKey(text).includes(searchKey(q)))) &&
+    (!kind || entry.kind === kind) &&
+    (categories.length === 0 || categories.includes(entry.categoryId)) &&
+    (!vendor || entry.vendorId === vendor) &&
+    (!from || entry.entryDate >= from) &&
+    (!to || entry.entryDate <= to) &&
+    (params.get("refunds") !== "true" || entry.amount < 0)
+  );
 }
 
 type NewCategory = components["schemas"]["NewCategory"];

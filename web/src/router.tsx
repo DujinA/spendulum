@@ -11,9 +11,19 @@ import type { ReactNode } from "react";
 
 import { allCategoriesQuery } from "@/api/categories";
 import { ApiError, type ApiClient } from "@/api/client";
-import { categoriesQuery, currenciesQuery, entriesQuery, entryQuery, settingsQuery, type Entry } from "@/api/entries";
+import {
+  categoriesQuery,
+  currenciesQuery,
+  entriesQuery,
+  entryQuery,
+  entrySummaryQuery,
+  settingsQuery,
+  type Entry,
+} from "@/api/entries";
 import { sessionQuery } from "@/api/session";
 import { AppShell } from "@/components/app-shell";
+import { todayIn } from "@/lib/dates";
+import { entryFilter, isFiltered, validateEntriesSearch, type EntriesSearch } from "@/lib/entry-search";
 import { CategoriesScreen } from "@/routes/categories";
 import { EditEntryScreen } from "@/routes/edit-entry";
 import { EntriesScreen } from "@/routes/entries";
@@ -65,13 +75,20 @@ const appRoute = createRoute({
 const entriesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/entries",
-  component: EntriesScreen,
-  loader: ({ context: { queryClient, api } }) =>
-    Promise.all([
-      queryClient.query(settingsQuery(api)),
-      queryClient.query(currenciesQuery(api)),
-      queryClient.infiniteQuery(entriesQuery(api)),
-    ]),
+  validateSearch: validateEntriesSearch,
+  loaderDeps: ({ search }) => search,
+  loader: async ({ context: { queryClient, api }, deps: search }) => {
+    const [settings] = await Promise.all([queryClient.query(settingsQuery(api)), queryClient.query(currenciesQuery(api))]);
+    const filter = entryFilter(search, todayIn(settings.timeZone));
+    await Promise.all([
+      queryClient.infiniteQuery(entriesQuery(api, filter)),
+      isFiltered(search) ? queryClient.query(entrySummaryQuery(api, filter)) : undefined,
+    ]);
+  },
+  component: function Entries(): ReactNode {
+    const search: EntriesSearch = entriesRoute.useSearch();
+    return <EntriesScreen search={search} />;
+  },
 });
 
 export const editEntryRoute = createRoute({

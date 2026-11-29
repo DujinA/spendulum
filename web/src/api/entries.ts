@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { apiError, type ApiClient } from "@/api/client";
-import type { components } from "@/api/schema.gen";
+import type { components, operations } from "@/api/schema.gen";
 import { vendorsQueryKey } from "@/api/vendors";
 
 export type Entry = components["schemas"]["Entry"];
@@ -9,6 +9,8 @@ export type NewEntry = components["schemas"]["NewEntry"];
 export type EntryChange = components["schemas"]["EntryChange"];
 export type Kind = components["schemas"]["Kind"];
 export type Category = components["schemas"]["Category"];
+export type EntrySummary = components["schemas"]["EntrySummary"];
+export type EntryFilter = NonNullable<operations["getEntrySummary"]["parameters"]["query"]>;
 
 export function settingsQuery(api: ApiClient) {
   return queryOptions({
@@ -55,18 +57,29 @@ export function invalidateEntries(queryClient: QueryClient) {
   ]);
 }
 
-export function entriesQuery(api: ApiClient) {
+export function entriesQuery(api: ApiClient, filter: EntryFilter) {
   return infiniteQueryOptions({
-    queryKey: entriesQueryKey,
+    queryKey: [...entriesQueryKey, "list", filter],
     queryFn: async ({ pageParam }) => {
       const { data, error, response } = await api.GET("/api/entries", {
-        params: { query: pageParam === undefined ? {} : { cursor: pageParam } },
+        params: { query: pageParam === undefined ? filter : { ...filter, cursor: pageParam } },
       });
       if (!data) throw apiError(response, error);
       return data;
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor,
+  });
+}
+
+export function entrySummaryQuery(api: ApiClient, filter: EntryFilter) {
+  return queryOptions({
+    queryKey: [...entriesQueryKey, "summary", filter],
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/entries/summary", { params: { query: filter } });
+      if (!data) throw apiError(response, error);
+      return data;
+    },
   });
 }
 
