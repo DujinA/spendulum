@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Ellipsis, Repeat2, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type MouseEvent } from "react";
+import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 
 import { useApi } from "@/api/context";
@@ -316,7 +316,7 @@ function summaryKinds(search: EntriesSearch): Kind[] {
 
 const kindTotalLabels: Record<Kind, string> = { expense: "Expenses", income: "Income" };
 
-function summaryText(summary: EntrySummary, kinds: Kind[], primaryCurrency: Currency, currencies: Currency[]) {
+function summaryParts(summary: EntrySummary, kinds: Kind[], primaryCurrency: Currency, currencies: Currency[]) {
   const parts = [`${String(summary.count)} ${summary.count === 1 ? "entry" : "entries"}`];
   for (const kind of kinds) {
     const totals = summary.totals.filter((t) => t.kind === kind);
@@ -325,7 +325,7 @@ function summaryText(summary: EntrySummary, kinds: Kind[], primaryCurrency: Curr
       : formatMoney(0, primaryCurrency);
     parts.push(`${kindTotalLabels[kind]} ${amounts}`);
   }
-  return parts.join(" · ");
+  return parts;
 }
 
 function SummaryLine({
@@ -346,7 +346,12 @@ function SummaryLine({
   return (
     <div className="-mt-1 flex items-center justify-between gap-2 border-b">
       <p role="status" className="text-muted-foreground min-w-0 text-sm tabular-nums">
-        {summaryText(data, kinds, primaryCurrency, currencies)}
+        {summaryParts(data, kinds, primaryCurrency, currencies).map((part, i) => (
+          <Fragment key={part}>
+            {i > 0 && " · "}
+            <span className="whitespace-nowrap">{part}</span>
+          </Fragment>
+        ))}
       </p>
       <Button variant="ghost" className="text-primary h-11 shrink-0 px-2" onClick={onClear}>
         Clear
