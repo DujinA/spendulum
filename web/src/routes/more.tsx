@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, LogOut, Shapes } from "lucide-react";
+import { ChevronRight, LogOut, Shapes, Store } from "lucide-react";
 
 import { useApi } from "@/api/context";
 import { logOut, sessionQuery } from "@/api/session";
@@ -28,6 +28,13 @@ export function MoreScreen() {
           <Link to="/more/categories" className="flex h-12 items-center gap-3 border-b font-medium">
             <Shapes className="text-muted-foreground size-5" aria-hidden />
             Categories
+            <ChevronRight className="text-muted-foreground ml-auto size-5" aria-hidden />
+          </Link>
+        </li>
+        <li>
+          <Link to="/more/vendors" className="flex h-12 items-center gap-3 border-b font-medium">
+            <Store className="text-muted-foreground size-5" aria-hidden />
+            Vendors
             <ChevronRight className="text-muted-foreground ml-auto size-5" aria-hidden />
           </Link>
         </li>

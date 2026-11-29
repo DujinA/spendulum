@@ -1,10 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { apiError, type ApiClient } from "@/api/client";
+import { ApiError, apiError, type ApiClient } from "@/api/client";
 import type { Kind } from "@/api/entries";
 import type { components } from "@/api/schema.gen";
 
 export type Vendor = components["schemas"]["Vendor"];
+export type VendorChange = components["schemas"]["VendorChange"];
 
 export const vendorsQueryKey = ["vendors"] as const;
 
@@ -20,6 +21,47 @@ export function vendorsQuery(api: ApiClient, kind: Kind, name: string) {
       return data;
     },
   });
+}
+
+// More → Vendors: archived vendors too, with use counts of either kind; a match comes first.
+export function allVendorsQuery(api: ApiClient, name: string) {
+  return queryOptions({
+    queryKey: [...vendorsQueryKey, "all", name],
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/vendors", {
+        params: { query: name ? { includeArchived: true, name } : { includeArchived: true } },
+      });
+      if (!data) throw apiError(response, error);
+      return data.match ? [data.match, ...data.vendors] : data.vendors;
+    },
+  });
+}
+
+// A rename to another vendor's name, which the renamed one can be merged into instead.
+export class VendorNameTakenError extends ApiError {
+  readonly vendor: Vendor;
+
+  constructor(detail: string | undefined, vendor: Vendor) {
+    super(409, detail);
+    this.vendor = vendor;
+  }
+}
+
+export async function updateVendor(api: ApiClient, id: string, body: VendorChange) {
+  const { data, error, response } = await api.PATCH("/api/vendors/{id}", { params: { path: { id } }, body });
+  if (data) return data;
+  if ("vendor" in error) throw new VendorNameTakenError(error.detail, error.vendor);
+  throw apiError(response, error);
+}
+
+export async function deleteVendor(api: ApiClient, id: string) {
+  const { error, response } = await api.DELETE("/api/vendors/{id}", { params: { path: { id } } });
+  if (!response.ok) throw apiError(response, error);
+}
+
+export async function mergeVendor(api: ApiClient, id: string, survivorId: string) {
+  const { error, response } = await api.POST("/api/vendors/{id}/merge", { params: { path: { id } }, body: { survivorId } });
+  if (!response.ok) throw apiError(response, error);
 }
 
 // On income the vendor is where the money came from.
