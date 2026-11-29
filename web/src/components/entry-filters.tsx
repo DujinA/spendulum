@@ -13,6 +13,10 @@ import type { EntriesSearch } from "@/lib/entry-search";
 import { isPeriod, periodLabels } from "@/lib/periods";
 import { cn } from "@/lib/utils";
 
+function nonEmpty(ids: string[] | undefined) {
+  return ids?.length ? ids : undefined;
+}
+
 const selectClass = "border-input dark:bg-input/30 h-11 w-full rounded-md border bg-transparent px-3 text-base";
 
 export function EntryFilters({
@@ -77,7 +81,7 @@ function FilterFields({
     onChange((latest) => ({
       ...latest,
       kind,
-      category: latest.category?.filter(ofKind),
+      category: nonEmpty(latest.category?.filter(ofKind)),
       refunds: kind === "income" ? undefined : latest.refunds,
     }));
   }
@@ -85,7 +89,7 @@ function FilterFields({
   function toggleCategory(id: string) {
     onChange((latest) => ({
       ...latest,
-      category: latest.category?.includes(id) ? latest.category.filter((c) => c !== id) : [...(latest.category ?? []), id],
+      category: latest.category?.includes(id) ? nonEmpty(latest.category.filter((c) => c !== id)) : [...(latest.category ?? []), id],
     }));
   }
 
@@ -125,7 +129,8 @@ function FilterFields({
           value={search.period ?? ""}
           onChange={(event) => {
             const value = event.target.value;
-            set({ period: isPeriod(value) ? value : undefined });
+            const period = isPeriod(value) ? value : undefined;
+            set(period === "custom" ? { period } : { period, from: undefined, to: undefined });
           }}
         >
           <option value="">All</option>

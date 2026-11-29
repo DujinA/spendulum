@@ -165,7 +165,6 @@ export function fakeEntriesApi({
       };
     },
     listRequests: 0,
-    // The search and filters of each list and summary request.
     listSearches: [] as URLSearchParams[],
     summarySearches: [] as URLSearchParams[],
     failLists: 0,

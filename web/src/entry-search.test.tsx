@@ -37,7 +37,7 @@ function setup(path = "/entries") {
       fakeEntry({ entryDate: "2026-03-01", amount: 25000, categoryId: kafici.id, categoryName: kafici.name, note: "Šoljica kafe" }),
       fakeEntry({ entryDate: "2026-02-27", amount: 5000, note: "bread" }),
       fakeEntry({ entryDate: "2026-02-25", kind: "income", amount: 14500000, categoryId: salary.id, categoryName: salary.name }),
-      fakeEntry({ entryDate: "2026-02-20", amount: -19900, vendorId: maxi.id, vendorName: maxi.name, note: "returned" }),
+      fakeEntry({ entryDate: "2026-02-20", amount: -19900, vendorId: maxi.id, vendorName: maxi.name, note: "cracked mug" }),
     ],
   });
   const app = renderApp(path);
@@ -233,6 +233,61 @@ describe("filtering the entry list", () => {
     expect(within(await openFilters()).getByRole("radio", { name: "Expense" })).toBeChecked();
   });
 
+  it("opens a copied URL with categories, a vendor, a custom period and Refunds only in the same state", async () => {
+    const category = encodeURIComponent(JSON.stringify([groceries.id, kafici.id]));
+    const { api } = setup(
+      `/entries?category=${category}&vendor=${maxi.id}&period=custom&from=2026-02-01&to=2026-02-28&refunds=true`,
+    );
+
+    await expectTitles(["Maxi"]);
+    expect(await summary()).toHaveTextContent("1 entry · Expenses −199.00 din");
+    const sent = api.listSearches.at(-1);
+    expect(sent?.getAll("categoryId")).toEqual([groceries.id, kafici.id]);
+    expect([sent?.get("vendorId"), sent?.get("from"), sent?.get("to"), sent?.get("refunds")]).toEqual([
+      maxi.id,
+      "2026-02-01",
+      "2026-02-28",
+      "true",
+    ]);
+
+    const panel = await openFilters();
+    expect(within(panel).getByRole("radio", { name: "All" })).toBeChecked();
+    expect(within(panel).getByRole("checkbox", { name: "Groceries" })).toBeChecked();
+    expect(within(panel).getByRole("checkbox", { name: "Kafići" })).toBeChecked();
+    expect(within(panel).getByRole("checkbox", { name: "Eating out" })).not.toBeChecked();
+    expect(within(panel).getByRole("combobox", { name: "Vendor" })).toHaveValue(maxi.id);
+    expect(within(panel).getByRole("combobox", { name: "Period" })).toHaveValue("custom");
+    expect(within(panel).getByLabelText("From")).toHaveValue("2026-02-01");
+    expect(within(panel).getByLabelText("To")).toHaveValue("2026-02-28");
+    expect(within(panel).getByRole("checkbox", { name: "Refunds only" })).toBeChecked();
+  });
+
+  it("opens a copied URL with a period preset as that preset on the day it is opened", async () => {
+    const { api } = setup("/entries?period=last-month&kind=expense");
+
+    await expectTitles(["Groceries", "Maxi"]);
+    expect([api.listSearches.at(-1)?.get("from"), api.listSearches.at(-1)?.get("to")]).toEqual(["2026-02-01", "2026-02-28"]);
+    const panel = await openFilters();
+    expect(within(panel).getByRole("combobox", { name: "Period" })).toHaveValue("last-month");
+    expect(within(panel).getByRole("radio", { name: "Expense" })).toBeChecked();
+  });
+
+  it("shows each change in the filter panel at once, while the list for it still loads", async () => {
+    const { api } = setup();
+    const panel = await openFilters();
+    const release = api.holdLists();
+
+    await userEvent.click(within(panel).getByRole("checkbox", { name: "Groceries" }));
+    await userEvent.click(within(panel).getByRole("checkbox", { name: "Kafići" }));
+
+    expect(within(panel).getByRole("checkbox", { name: "Groceries" })).toBeChecked();
+    expect(within(panel).getByRole("checkbox", { name: "Kafići" })).toBeChecked();
+    release();
+    await waitFor(() => {
+      expect(api.listSearches.at(-1)?.getAll("categoryId")).toEqual([groceries.id, kafici.id]);
+    });
+  });
+
   it("ignores search params it cannot read and lists every entry", async () => {
     const { api } = setup(
       `/entries?kind=transfer&category=${encodeURIComponent('["nope"]')}&vendor=42&period=someday&from=yesterday&refunds=1`,
@@ -287,7 +342,7 @@ describe("the summary line", () => {
     await userEvent.type(await searchBox(), "tea");
 
     expect(await screen.findByText("No entries match.")).toBeInTheDocument();
-    expect(await summary()).toHaveTextContent(/^0 entries/);
+    expect(await summary()).toHaveTextContent("0 entries · Expenses 0.00 din · Income 0.00 din");
 
     await userEvent.click(screen.getByRole("button", { name: "Clear" }));
 

@@ -134,10 +134,11 @@ WHERE e.user_id = $1 AND e.deleted_at IS NULL
     AND ($8::date IS NULL OR e.entry_date >= $8::date)
     AND ($9::date IS NULL OR e.entry_date <= $9::date)
     AND (NOT $10::boolean OR e.amount < 0)
+    -- A builtin collation folds every script's case; the database's C ctype would fold ASCII only.
     AND ($11::text IS NULL
-        OR lower(unaccent(c.name)) LIKE lower(unaccent($11::text))
-        OR lower(unaccent(v.name)) LIKE lower(unaccent($11::text))
-        OR lower(unaccent(e.note)) LIKE lower(unaccent($11::text))
+        OR lower(unaccent(c.name) COLLATE pg_unicode_fast) LIKE lower(unaccent($11::text) COLLATE pg_unicode_fast)
+        OR lower(unaccent(v.name) COLLATE pg_unicode_fast) LIKE lower(unaccent($11::text) COLLATE pg_unicode_fast)
+        OR lower(unaccent(e.note) COLLATE pg_unicode_fast) LIKE lower(unaccent($11::text) COLLATE pg_unicode_fast)
         -- The number 1780.8 matches 1,780.80 to 1,780.89 in the entry's own currency; a currency not synced yet has 2 minor units.
         OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= $12::text::numeric
             AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
@@ -284,9 +285,9 @@ WHERE e.user_id = $1 AND e.deleted_at IS NULL
     AND ($6::date IS NULL OR e.entry_date <= $6::date)
     AND (NOT $7::boolean OR e.amount < 0)
     AND ($8::text IS NULL
-        OR lower(unaccent(c.name)) LIKE lower(unaccent($8::text))
-        OR lower(unaccent(v.name)) LIKE lower(unaccent($8::text))
-        OR lower(unaccent(e.note)) LIKE lower(unaccent($8::text))
+        OR lower(unaccent(c.name) COLLATE pg_unicode_fast) LIKE lower(unaccent($8::text) COLLATE pg_unicode_fast)
+        OR lower(unaccent(v.name) COLLATE pg_unicode_fast) LIKE lower(unaccent($8::text) COLLATE pg_unicode_fast)
+        OR lower(unaccent(e.note) COLLATE pg_unicode_fast) LIKE lower(unaccent($8::text) COLLATE pg_unicode_fast)
         OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= $9::text::numeric
             AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
                 < $9::text::numeric + power(10::numeric, -scale($9::text::numeric))))

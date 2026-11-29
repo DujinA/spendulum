@@ -142,10 +142,10 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
   };
   // Each change applies to the latest search, so one made while the last is still loading keeps it.
   const update = (change: (latest: EntriesSearch) => EntriesSearch) => {
-    void navigate({ to: "/entries", search: (latest: EntriesSearch) => validateEntriesSearch({ ...change(latest) }), replace: true });
+    void navigate({ to: "/entries", search: change, replace: true });
   };
-  // The location changes at once, while search follows when the list for it has loaded.
-  const latest = validateEntriesSearch(useLocation({ select: (location) => location.search as Record<string, unknown> }));
+  // The route's search changes only once the list for it has loaded, so the Filters sheet reads the location to show a change at once.
+  const pending = validateEntriesSearch(useLocation({ select: (location) => location.search as Record<string, unknown> }));
   const listed = entries.data.pages.flatMap((page) => page.entries);
   const days = byDay(listed);
   const sentinel = useWhenVisible(() => {
@@ -173,9 +173,9 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
 
       <div className="flex gap-2">
         <SearchBox
-          q={search.q ?? ""}
-          onSearch={(q) => {
-            update((prev) => ({ ...prev, q }));
+          urlQuery={search.q ?? ""}
+          onSearch={(query) => {
+            update((prev) => ({ ...prev, q: query || undefined }));
           }}
         />
         <Button
@@ -237,8 +237,8 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
 
       <EntryFilters
         open={filtersOpen}
-        search={latest}
-        vendorName={listed.find((e) => e.vendorId === latest.vendor)?.vendorName}
+        search={pending}
+        vendorName={listed.find((e) => e.vendorId === pending.vendor)?.vendorName}
         onChange={update}
         onClose={() => {
           setFiltersOpen(false);
@@ -251,33 +251,33 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
 const searchDelayMs = 300;
 
 // The URL follows the typed text after a pause; a change from elsewhere, such as Clear, replaces the text.
-function SearchBox({ q, onSearch }: { q: string; onSearch: (q: string) => void }) {
-  const [typed, setTyped] = useState(q);
-  const [sent, setSent] = useState(q);
-  const [seen, setSeen] = useState(q);
-  if (q !== seen) {
-    setSeen(q);
-    if (q !== sent) {
-      setSent(q);
-      setTyped(q);
+function SearchBox({ urlQuery, onSearch }: { urlQuery: string; onSearch: (query: string) => void }) {
+  const [inputValue, setInputValue] = useState(urlQuery);
+  const [lastSentQuery, setLastSentQuery] = useState(urlQuery);
+  const [lastUrlQuery, setLastUrlQuery] = useState(urlQuery);
+  if (urlQuery !== lastUrlQuery) {
+    setLastUrlQuery(urlQuery);
+    if (urlQuery !== lastSentQuery) {
+      setLastSentQuery(urlQuery);
+      setInputValue(urlQuery);
     }
   }
-  const send = (text: string) => {
-    setSent(text);
-    onSearch(text);
+  const sendQuery = (query: string) => {
+    setLastSentQuery(query);
+    onSearch(query);
   };
-  const sendAfterPause = useEffectEvent(send);
-  const text = typed.trim();
+  const sendAfterPause = useEffectEvent(sendQuery);
+  const query = inputValue.trim();
 
   useEffect(() => {
-    if (text === sent) return;
+    if (query === lastSentQuery) return;
     const timer = setTimeout(() => {
-      sendAfterPause(text);
+      sendAfterPause(query);
     }, searchDelayMs);
     return () => {
       clearTimeout(timer);
     };
-  }, [text, sent]);
+  }, [query, lastSentQuery]);
 
   return (
     <form
@@ -285,7 +285,7 @@ function SearchBox({ q, onSearch }: { q: string; onSearch: (q: string) => void }
       className="min-w-0 flex-1"
       onSubmit={(event) => {
         event.preventDefault();
-        if (text !== sent) send(text);
+        if (query !== lastSentQuery) sendQuery(query);
       }}
     >
       <Input
@@ -295,9 +295,9 @@ function SearchBox({ q, onSearch }: { q: string; onSearch: (q: string) => void }
         enterKeyHint="search"
         autoComplete="off"
         className="h-11 text-base"
-        value={typed}
+        value={inputValue}
         onChange={(event) => {
-          setTyped(event.target.value);
+          setInputValue(event.target.value);
         }}
       />
     </form>
@@ -313,7 +313,6 @@ function summaryKinds(search: EntriesSearch): Kind[] {
 const kindTotalLabels: Record<Kind, string> = { expense: "Expenses", income: "Income" };
 
 function summaryText(summary: EntrySummary, kinds: Kind[], primaryCurrency: Currency, currencies: Currency[]) {
-  if (summary.count === 0) return "0 entries";
   const parts = [`${String(summary.count)} ${summary.count === 1 ? "entry" : "entries"}`];
   for (const kind of kinds) {
     const totals = summary.totals.filter((t) => t.kind === kind);

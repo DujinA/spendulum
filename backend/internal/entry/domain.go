@@ -151,7 +151,8 @@ var (
 
 // number is the text as a decimal number, with commas grouping thousands as the list shows amounts; empty when it does not read as one.
 func (f Filter) number() string {
-	text := strings.TrimSpace(f.Text)
+	// Amounts match ignoring their sign, so a typed sign, such as the list's "−" on a refund, is ignored too.
+	text := strings.TrimLeft(strings.TrimSpace(f.Text), "-−+")
 
 	switch {
 	case plainNumber.MatchString(text):

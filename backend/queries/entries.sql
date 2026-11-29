@@ -27,10 +27,11 @@ WHERE e.user_id = @user_id AND e.deleted_at IS NULL
     AND (sqlc.narg(from_date)::date IS NULL OR e.entry_date >= sqlc.narg(from_date)::date)
     AND (sqlc.narg(to_date)::date IS NULL OR e.entry_date <= sqlc.narg(to_date)::date)
     AND (NOT @refunds_only::boolean OR e.amount < 0)
+    -- A builtin collation folds every script's case; the database's C ctype would fold ASCII only.
     AND (sqlc.narg(pattern)::text IS NULL
-        OR lower(unaccent(c.name)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
-        OR lower(unaccent(v.name)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
-        OR lower(unaccent(e.note)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
+        OR lower(unaccent(c.name) COLLATE pg_unicode_fast) LIKE lower(unaccent(sqlc.narg(pattern)::text) COLLATE pg_unicode_fast)
+        OR lower(unaccent(v.name) COLLATE pg_unicode_fast) LIKE lower(unaccent(sqlc.narg(pattern)::text) COLLATE pg_unicode_fast)
+        OR lower(unaccent(e.note) COLLATE pg_unicode_fast) LIKE lower(unaccent(sqlc.narg(pattern)::text) COLLATE pg_unicode_fast)
         -- The number 1780.8 matches 1,780.80 to 1,780.89 in the entry's own currency; a currency not synced yet has 2 minor units.
         OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= sqlc.narg(number)::text::numeric
             AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
@@ -53,9 +54,9 @@ WHERE e.user_id = @user_id AND e.deleted_at IS NULL
     AND (sqlc.narg(to_date)::date IS NULL OR e.entry_date <= sqlc.narg(to_date)::date)
     AND (NOT @refunds_only::boolean OR e.amount < 0)
     AND (sqlc.narg(pattern)::text IS NULL
-        OR lower(unaccent(c.name)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
-        OR lower(unaccent(v.name)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
-        OR lower(unaccent(e.note)) LIKE lower(unaccent(sqlc.narg(pattern)::text))
+        OR lower(unaccent(c.name) COLLATE pg_unicode_fast) LIKE lower(unaccent(sqlc.narg(pattern)::text) COLLATE pg_unicode_fast)
+        OR lower(unaccent(v.name) COLLATE pg_unicode_fast) LIKE lower(unaccent(sqlc.narg(pattern)::text) COLLATE pg_unicode_fast)
+        OR lower(unaccent(e.note) COLLATE pg_unicode_fast) LIKE lower(unaccent(sqlc.narg(pattern)::text) COLLATE pg_unicode_fast)
         OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= sqlc.narg(number)::text::numeric
             AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
                 < sqlc.narg(number)::text::numeric + power(10::numeric, -scale(sqlc.narg(number)::text::numeric))))

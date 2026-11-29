@@ -81,6 +81,28 @@ func TestSearchMatchesVendorCategoryAndNoteIgnoringCaseAndDiacritics(t *testing.
 	}
 }
 
+func TestSearchIgnoresCaseInEveryScriptAndReadsDWithStrokeAsD(t *testing.T) {
+	f := newFixture(t)
+	user := dbtest.NewUser(t, f.d.Queries())
+	groceries := f.category(t, user, category.Expense, "Groceries")
+	kafana := f.add(t, user, entry.Entry{CategoryID: f.category(t, user, category.Expense, "Кафана"), EntryDate: day(t, "2026-03-02")})
+	durdevac := f.add(t, user, entry.Entry{CategoryID: groceries, VendorID: f.vendor(t, user, "Đurđevac"), EntryDate: day(t, "2026-03-01")})
+	note := f.add(t, user, entry.Entry{CategoryID: groceries, Note: "ЧАЈ и ђевреци", EntryDate: day(t, "2026-02-28")})
+
+	for text, want := range map[string][]uuid.UUID{
+		"КАФАНА":   {kafana},
+		"кафана":   {kafana},
+		"чај":      {note},
+		"durdevac": {durdevac},
+		"ĐURĐ":     {durdevac},
+		"đurđevac": {durdevac},
+	} {
+		t.Run(text, func(t *testing.T) {
+			assertIDs(t, f.search(t, user, entry.Filter{Text: text}), want)
+		})
+	}
+}
+
 func TestANumericSearchAlsoMatchesTheAmountAsTypedIgnoringItsSign(t *testing.T) {
 	f := newFixture(t)
 	currencies := []fx.Currency{{Code: "RSD", MinorUnits: 2}, {Code: "JPY", MinorUnits: 0}, {Code: "KWD", MinorUnits: 3}}
@@ -103,13 +125,16 @@ func TestANumericSearchAlsoMatchesTheAmountAsTypedIgnoringItsSign(t *testing.T) 
 	invoice := f.add(t, user, entry.Entry{CategoryID: cat, Amount: 5000, Note: "invoice 1780", EntryDate: day(t, "2026-03-02")})
 
 	for text, want := range map[string][]uuid.UUID{
-		"1780":     {dinars, refund, wholeDinars, yen, kuwaitiDinars, invoice},
-		"1780.8":   {dinars, refund, kuwaitiDinars},
-		"1,780.80": {dinars, refund, kuwaitiDinars},
-		"1780.80":  {dinars, refund, kuwaitiDinars},
-		"1780.81":  {},
-		"780":      {invoice},
-		"1.780,80": {},
+		"1780":      {dinars, refund, wholeDinars, yen, kuwaitiDinars, invoice},
+		"1780.8":    {dinars, refund, kuwaitiDinars},
+		"1,780.80":  {dinars, refund, kuwaitiDinars},
+		"1780.80":   {dinars, refund, kuwaitiDinars},
+		"1780.81":   {},
+		"780":       {invoice},
+		"1.780,80":  {},
+		"-1780":     {dinars, refund, wholeDinars, yen, kuwaitiDinars},
+		"−1,780.80": {dinars, refund, kuwaitiDinars},
+		"+1780.8":   {dinars, refund, kuwaitiDinars},
 	} {
 		t.Run(text, func(t *testing.T) {
 			assertIDs(t, f.search(t, user, entry.Filter{Text: text}), want)
@@ -125,10 +150,10 @@ func TestFiltersCombineKindCategoriesVendorPeriodAndRefundsOnly(t *testing.T) {
 	salary := f.category(t, user, category.Income, "Salary")
 	maxi := f.vendor(t, user, "Maxi")
 
-	shop := f.add(t, user, entry.Entry{CategoryID: groceries, VendorID: maxi, EntryDate: day(t, "2026-03-10")})
+	groceriesAtMaxi := f.add(t, user, entry.Entry{CategoryID: groceries, VendorID: maxi, EntryDate: day(t, "2026-03-10")})
 	lunch := f.add(t, user, entry.Entry{CategoryID: eatingOut, EntryDate: day(t, "2026-03-05")})
 	pay := f.add(t, user, entry.Entry{Kind: category.Income, CategoryID: salary, Amount: 100000, EntryDate: day(t, "2026-03-01")})
-	shopRefund := f.add(t, user, entry.Entry{CategoryID: groceries, VendorID: maxi, Amount: -500, EntryDate: day(t, "2026-02-15")})
+	groceriesRefund := f.add(t, user, entry.Entry{CategoryID: groceries, VendorID: maxi, Amount: -500, EntryDate: day(t, "2026-02-15")})
 	lunchRefund := f.add(t, user, entry.Entry{CategoryID: eatingOut, VendorID: maxi, Amount: -300, EntryDate: day(t, "2026-01-31")})
 
 	for name, tc := range map[string]struct {
@@ -136,13 +161,13 @@ func TestFiltersCombineKindCategoriesVendorPeriodAndRefundsOnly(t *testing.T) {
 		want   []uuid.UUID
 	}{
 		"income":                 {entry.Filter{Kind: category.Income}, []uuid.UUID{pay}},
-		"expenses":               {entry.Filter{Kind: category.Expense}, []uuid.UUID{shop, lunch, shopRefund, lunchRefund}},
-		"any of two categories":  {entry.Filter{CategoryIDs: []uuid.UUID{groceries, salary}}, []uuid.UUID{shop, pay, shopRefund}},
-		"vendor":                 {entry.Filter{VendorID: maxi}, []uuid.UUID{shop, shopRefund, lunchRefund}},
-		"one month":              {entry.Filter{From: day(t, "2026-02-01"), To: day(t, "2026-02-28")}, []uuid.UUID{shopRefund}},
-		"from a day on":          {entry.Filter{From: day(t, "2026-03-01")}, []uuid.UUID{shop, lunch, pay}},
-		"up to a day, inclusive": {entry.Filter{To: day(t, "2026-02-15")}, []uuid.UUID{shopRefund, lunchRefund}},
-		"refunds only":           {entry.Filter{RefundsOnly: true}, []uuid.UUID{shopRefund, lunchRefund}},
+		"expenses":               {entry.Filter{Kind: category.Expense}, []uuid.UUID{groceriesAtMaxi, lunch, groceriesRefund, lunchRefund}},
+		"any of two categories":  {entry.Filter{CategoryIDs: []uuid.UUID{groceries, salary}}, []uuid.UUID{groceriesAtMaxi, pay, groceriesRefund}},
+		"vendor":                 {entry.Filter{VendorID: maxi}, []uuid.UUID{groceriesAtMaxi, groceriesRefund, lunchRefund}},
+		"one month":              {entry.Filter{From: day(t, "2026-02-01"), To: day(t, "2026-02-28")}, []uuid.UUID{groceriesRefund}},
+		"from a day on":          {entry.Filter{From: day(t, "2026-03-01")}, []uuid.UUID{groceriesAtMaxi, lunch, pay}},
+		"up to a day, inclusive": {entry.Filter{To: day(t, "2026-02-15")}, []uuid.UUID{groceriesRefund, lunchRefund}},
+		"refunds only":           {entry.Filter{RefundsOnly: true}, []uuid.UUID{groceriesRefund, lunchRefund}},
 		"income refunds":         {entry.Filter{Kind: category.Income, RefundsOnly: true}, []uuid.UUID{}},
 		"from after to":          {entry.Filter{From: day(t, "2026-03-10"), To: day(t, "2026-03-01")}, []uuid.UUID{}},
 		"every filter and a text": {

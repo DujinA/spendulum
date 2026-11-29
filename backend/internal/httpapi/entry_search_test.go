@@ -75,7 +75,7 @@ func TestSearchAndFiltersNarrowTheListAndTheSummaryToTheSameEntries(t *testing.T
 
 	coffeeBeans, kafeterija := a.record(t, ana, entryBody("expense", ana.groceries, 178080, "2026-02-27", "Kafeterija", ""))
 	cup, _ := a.record(t, ana, entryBody("expense", kafici, 25000, "2026-02-28", "", "Šoljica kafe"))
-	refund, _ := a.record(t, ana, entryBody("expense", ana.groceries, -19900, "2026-02-20", "Kafeterija", "returned"))
+	refund, _ := a.record(t, ana, entryBody("expense", ana.groceries, -19900, "2026-02-20", "Kafeterija", "cracked mug"))
 	pay, _ := a.record(t, ana, entryBody("income", ana.salary, 14500000, "2026-02-25", "", "kafe money"))
 	a.record(t, ana, entryBody("expense", ana.groceries, 5000, "2026-03-01", "", "bread"))
 

@@ -133,7 +133,6 @@ func (h Handler) GetEntrySummary(ctx context.Context, req gen.GetEntrySummaryReq
 	return out, nil
 }
 
-// filterOf reads the search and filters, which listEntries and getEntrySummary share.
 func filterOf(p gen.GetEntrySummaryParams) Filter {
 	f := Filter{Text: valueOf(p.Q), RefundsOnly: p.Refunds != nil && *p.Refunds}
 
