@@ -311,9 +311,10 @@ function EditVendor({ vendor, onDone }: { vendor: Vendor; onDone: () => void }) 
             autoComplete="off"
             className="h-11"
             value={name}
+            disabled={pending}
             onChange={(event) => {
               setName(event.target.value);
-              if (change.isError) change.reset();
+              change.reset();
             }}
           />
         </div>
