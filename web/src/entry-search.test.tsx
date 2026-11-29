@@ -351,6 +351,16 @@ describe("the summary line", () => {
     expect(app.router.state.location.search).toEqual({});
   });
 
+  it("drops text still being typed when Clear is tapped", async () => {
+    const { app } = setup("/entries?kind=expense");
+    await userEvent.type(await searchBox(), "tea");
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(app.router.state.location.search).toEqual({});
+    expect(await searchBox()).toHaveValue("");
+  });
+
   it("follows a delete in a searched list", async () => {
     setup("/entries?q=kafe");
     await expectTitles(["Kafeterija", "Kafići"]);

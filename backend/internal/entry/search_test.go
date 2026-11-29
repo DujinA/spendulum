@@ -88,6 +88,7 @@ func TestSearchIgnoresCaseInEveryScriptAndReadsDWithStrokeAsD(t *testing.T) {
 	kafana := f.add(t, user, entry.Entry{CategoryID: f.category(t, user, category.Expense, "Кафана"), EntryDate: day(t, "2026-03-02")})
 	durdevac := f.add(t, user, entry.Entry{CategoryID: groceries, VendorID: f.vendor(t, user, "Đurđevac"), EntryDate: day(t, "2026-03-01")})
 	note := f.add(t, user, entry.Entry{CategoryID: groceries, Note: "ЧАЈ и ђевреци", EntryDate: day(t, "2026-02-28")})
+	kafes := f.add(t, user, entry.Entry{CategoryID: groceries, Note: "δύο καφές", EntryDate: day(t, "2026-02-27")})
 
 	for text, want := range map[string][]uuid.UUID{
 		"КАФАНА":   {kafana},
@@ -96,6 +97,8 @@ func TestSearchIgnoresCaseInEveryScriptAndReadsDWithStrokeAsD(t *testing.T) {
 		"durdevac": {durdevac},
 		"ĐURĐ":     {durdevac},
 		"đurđevac": {durdevac},
+		"ΚΑΦΕΣ":    {kafes},
+		"Σ":        {kafes},
 	} {
 		t.Run(text, func(t *testing.T) {
 			assertIDs(t, f.search(t, user, entry.Filter{Text: text}), want)

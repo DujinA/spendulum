@@ -83,7 +83,7 @@ function useDeleteEntry(filter: EntryFilter) {
   return useMutation({
     mutationFn: (entry: Entry) => deleteEntry(api, entry.id),
     onMutate: async (entry) => {
-      await queryClient.cancelQueries({ queryKey: entriesQueryKey });
+      await queryClient.cancelQueries({ queryKey: listKey, exact: true });
       const pages = queryClient.getQueryData(listKey)?.pages ?? [];
       const page = pages.findIndex((p) => p.entries.some((e) => e.id === entry.id));
       const index = pages[page]?.entries.findIndex((e) => e.id === entry.id) ?? -1;
@@ -129,6 +129,8 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
   const remove = useDeleteEntry(filter);
   const [openRowId, setOpenRowId] = useState<string>();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Clear remounts the search box, so text still waiting to be sent is dropped too.
+  const [clears, setClears] = useState(0);
   const actions: RowActions = {
     openRowId,
     onSwipe: setOpenRowId,
@@ -173,6 +175,7 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
 
       <div className="flex gap-2">
         <SearchBox
+          key={clears}
           urlQuery={search.q ?? ""}
           onSearch={(query) => {
             update((prev) => ({ ...prev, q: query || undefined }));
@@ -202,6 +205,7 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
           primaryCurrency={findCurrency(currencies, settings.primaryCurrency)}
           currencies={currencies}
           onClear={() => {
+            setClears((n) => n + 1);
             update(() => ({}));
           }}
         />
