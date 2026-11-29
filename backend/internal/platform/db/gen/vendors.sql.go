@@ -28,21 +28,6 @@ func (q *Queries) DeleteVendor(ctx context.Context, arg DeleteVendorParams) (int
 	return result.RowsAffected(), nil
 }
 
-const moveVendorEntries = `-- name: MoveVendorEntries :exec
-UPDATE entries SET vendor_id = $1::uuid WHERE user_id = $2 AND vendor_id = $3::uuid
-`
-
-type MoveVendorEntriesParams struct {
-	ToID   uuid.UUID
-	UserID uuid.UUID
-	FromID uuid.UUID
-}
-
-func (q *Queries) MoveVendorEntries(ctx context.Context, arg MoveVendorEntriesParams) error {
-	_, err := q.db.Exec(ctx, moveVendorEntries, arg.ToID, arg.UserID, arg.FromID)
-	return err
-}
-
 const updateVendor = `-- name: UpdateVendor :execrows
 UPDATE vendors SET name = $1, key = $2, archived = $3 WHERE user_id = $4 AND id = $5
 `
@@ -97,7 +82,8 @@ func (q *Queries) UseVendor(ctx context.Context, arg UseVendorParams) (uuid.UUID
 
 const vendor = `-- name: Vendor :one
 SELECT v.id, v.name, v.key, v.archived,
-    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id AND e.deleted_at IS NULL) AS use_count
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id AND e.deleted_at IS NULL) AS use_count,
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id) AS entry_count
 FROM vendors v
 WHERE v.user_id = $1 AND v.id = $2
 `
@@ -108,11 +94,12 @@ type VendorParams struct {
 }
 
 type VendorRow struct {
-	ID       uuid.UUID
-	Name     string
-	Key      string
-	Archived bool
-	UseCount int64
+	ID         uuid.UUID
+	Name       string
+	Key        string
+	Archived   bool
+	UseCount   int64
+	EntryCount int64
 }
 
 func (q *Queries) Vendor(ctx context.Context, arg VendorParams) (VendorRow, error) {
@@ -124,13 +111,15 @@ func (q *Queries) Vendor(ctx context.Context, arg VendorParams) (VendorRow, erro
 		&i.Key,
 		&i.Archived,
 		&i.UseCount,
+		&i.EntryCount,
 	)
 	return i, err
 }
 
 const vendorByKey = `-- name: VendorByKey :one
 SELECT v.id, v.name, v.key, v.archived,
-    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id AND e.deleted_at IS NULL) AS use_count
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id AND e.deleted_at IS NULL) AS use_count,
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id) AS entry_count
 FROM vendors v
 WHERE v.user_id = $1 AND v.key = $2
 `
@@ -141,11 +130,12 @@ type VendorByKeyParams struct {
 }
 
 type VendorByKeyRow struct {
-	ID       uuid.UUID
-	Name     string
-	Key      string
-	Archived bool
-	UseCount int64
+	ID         uuid.UUID
+	Name       string
+	Key        string
+	Archived   bool
+	UseCount   int64
+	EntryCount int64
 }
 
 func (q *Queries) VendorByKey(ctx context.Context, arg VendorByKeyParams) (VendorByKeyRow, error) {
@@ -157,6 +147,7 @@ func (q *Queries) VendorByKey(ctx context.Context, arg VendorByKeyParams) (Vendo
 		&i.Key,
 		&i.Archived,
 		&i.UseCount,
+		&i.EntryCount,
 	)
 	return i, err
 }
@@ -215,14 +206,18 @@ func (q *Queries) VendorUses(ctx context.Context, arg VendorUsesParams) ([]Vendo
 }
 
 const vendors = `-- name: Vendors :many
-SELECT id, name, key, archived FROM vendors WHERE user_id = $1
+SELECT v.id, v.name, v.key, v.archived,
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id) AS entry_count
+FROM vendors v
+WHERE v.user_id = $1
 `
 
 type VendorsRow struct {
-	ID       uuid.UUID
-	Name     string
-	Key      string
-	Archived bool
+	ID         uuid.UUID
+	Name       string
+	Key        string
+	Archived   bool
+	EntryCount int64
 }
 
 func (q *Queries) Vendors(ctx context.Context, userID uuid.UUID) ([]VendorsRow, error) {
@@ -239,6 +234,7 @@ func (q *Queries) Vendors(ctx context.Context, userID uuid.UUID) ([]VendorsRow, 
 			&i.Name,
 			&i.Key,
 			&i.Archived,
+			&i.EntryCount,
 		); err != nil {
 			return nil, err
 		}

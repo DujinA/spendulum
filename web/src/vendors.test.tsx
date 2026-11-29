@@ -176,12 +176,16 @@ describe("More → Vendors", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   });
 
-  it("merges into a vendor picked by searching in the sheet, archived ones too, but never the vendor itself", async () => {
+  it("merges into a vendor picked by searching in the sheet, an archived one only by its exact name, never the vendor itself", async () => {
     const { fake } = await openVendors();
 
     const sheet = await openVendor("Maxy");
     await userEvent.click(within(sheet).getByRole("button", { name: "Merge" }));
     const picker = await screen.findByRole("dialog", { name: "Merge “Maxy” into…" });
+    const listed = () => {
+      const list = within(picker).queryByRole("list", { name: "Vendors" });
+      return list ? within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label")) : [];
+    };
     const pickable = async (name: string) => {
       const box = within(picker).getByRole("searchbox", { name: "Search vendors" });
       await userEvent.clear(box);
@@ -189,12 +193,14 @@ describe("More → Vendors", () => {
       await waitFor(() => {
         expect(within(picker).getByRole("region", { name: "Results" })).toHaveAttribute("aria-busy", "false");
       });
-      return within(within(picker).getByRole("list", { name: "Vendors" }))
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label"));
+      return listed();
     };
+    await waitFor(() => {
+      expect(listed()).toEqual(["Maxi", "Kafeterija", "Mesara"]);
+    });
     expect(await pickable("max")).toEqual(["Maxi"]);
-    expect(await pickable("knj")).toEqual(["Stara Knjižara"]);
+    expect(await pickable("knj")).toEqual([]);
+    expect(await pickable("stara knjizara")).toEqual(["Stara Knjižara"]);
     expect(within(picker).getByRole("button", { name: "Stara Knjižara" })).toHaveAccessibleDescription("Archived · 2 entries");
 
     await userEvent.click(within(picker).getByRole("button", { name: "Stara Knjižara" }));
@@ -262,13 +268,13 @@ describe("More → Vendors", () => {
   });
 
   it("refuses to delete a vendor with entries, deleted ones included, and offers Archive or Merge instead", async () => {
-    const { fake } = await openVendors({ inUse: [mesara.id] });
+    const { fake } = await openVendors({ vendors: [maxi, maxy, kafeterija, { ...mesara, entryCount: 2 }, knjizara] });
 
     let sheet = await openVendor("Mesara");
     await userEvent.click(within(sheet).getByRole("button", { name: "Delete" }));
     let alert = await within(sheet).findByRole("alert");
     expect(alert).toHaveTextContent(
-      "This vendor has entries, so it cannot be deleted. Archive it or merge it into another vendor instead.",
+      "This vendor still has entries, deleted ones included, so it cannot be deleted. Archive it or merge it into another vendor instead.",
     );
     await userEvent.click(within(alert).getByRole("button", { name: "Archive" }));
     await closed(sheet);
@@ -280,5 +286,21 @@ describe("More → Vendors", () => {
     await userEvent.click(within(alert).getByRole("button", { name: "Merge" }));
     expect(await screen.findByRole("dialog", { name: "Merge “Maxy” into…" })).toBeInTheDocument();
     expect(fake.deletes).toEqual([mesara.id, maxy.id]);
+  });
+
+  it("counts deleted entries among those a merge will move, though the list does not", async () => {
+    const { fake } = await openVendors({ vendors: [maxi, maxy, kafeterija, { ...mesara, entryCount: 2 }, knjizara] });
+    expect(rows("Vendors")).toContain("Mesara0 entries");
+
+    const sheet = await openVendor("Mesara");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Merge" }));
+    const picker = await screen.findByRole("dialog", { name: "Merge “Mesara” into…" });
+    await userEvent.click(await within(picker).findByRole("button", { name: "Maxi" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Merge “Mesara” into “Maxi”?" });
+    expect(dialog).toHaveTextContent("2 entries will move to “Maxi”, and “Mesara” will be deleted.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Merge" }));
+    await closed(picker);
+    expect(fake.merges).toEqual([{ id: mesara.id, body: { survivorId: maxi.id } }]);
   });
 });

@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -65,6 +66,19 @@ func (a *app) mergeVendor(t *testing.T, o owner, id, survivorID string) response
 	t.Helper()
 
 	return a.do(t, request{method: http.MethodPost, path: "/api/vendors/" + id + "/merge", json: fmt.Sprintf(`{"survivorId":%q}`, survivorID), cookie: o.cookie})
+}
+
+func decodeProblemDetail(t *testing.T, res response) string {
+	t.Helper()
+
+	var p struct {
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal(res.body, &p); err != nil {
+		t.Fatalf("body: %v (%s)", err, res.body)
+	}
+
+	return p.Detail
 }
 
 func decodeVendor(t *testing.T, res response) vendorJSON {
@@ -257,6 +271,11 @@ func TestDeletingAVendorWithEntriesDeletedOnesIncludedAnswers409AndKeepsIt(t *te
 		assertStatus(t, res, http.StatusConflict)
 		assertMatchesSpec(t, res)
 		assertProblem(t, res, http.StatusConflict)
+
+		want := "This vendor still has entries, deleted ones included, so it cannot be deleted. Archive it or merge it into another vendor instead."
+		if got := decodeProblemDetail(t, res); got != want {
+			t.Errorf("detail = %q, want %q", got, want)
+		}
 	}
 
 	if got := listed(a.managedVendors(t, ana, "")); !slices.Equal(got, []string{"Maxi 1", "Lidl 0"}) {
@@ -330,11 +349,12 @@ func TestAnotherUserRenamingMergingOrDeletingAVendorGets404AndChangesNothing(t *
 	bobs := a.spend(t, bob, "Lidl", "2026-03-01")
 
 	for name, res := range map[string]response{
-		"rename":               a.changeVendor(t, bob, *anas.VendorID, `{"name":"Mine now"}`),
-		"archive":              a.changeVendor(t, bob, *anas.VendorID, `{"archived":true}`),
-		"delete":               a.deleteVendor(t, bob, *anas.VendorID),
-		"merge Ana's into his": a.mergeVendor(t, bob, *anas.VendorID, *bobs.VendorID),
-		"merge his into Ana's": a.mergeVendor(t, bob, *bobs.VendorID, *anas.VendorID),
+		"rename":                  a.changeVendor(t, bob, *anas.VendorID, `{"name":"Mine now"}`),
+		"archive":                 a.changeVendor(t, bob, *anas.VendorID, `{"archived":true}`),
+		"delete":                  a.deleteVendor(t, bob, *anas.VendorID),
+		"merge Ana's into his":    a.mergeVendor(t, bob, *anas.VendorID, *bobs.VendorID),
+		"merge his into Ana's":    a.mergeVendor(t, bob, *bobs.VendorID, *anas.VendorID),
+		"merge Ana's into itself": a.mergeVendor(t, bob, *anas.VendorID, *anas.VendorID),
 	} {
 		assertStatus(t, res, http.StatusNotFound)
 		assertMatchesSpec(t, res)
@@ -375,5 +395,32 @@ func TestARenameToABlankNameOrOneWithoutALetterOrDigitAnswers422AndChangesNothin
 
 	if got := a.entryVendorName(t, ana, maxi.ID); got != "Maxi" {
 		t.Errorf("entry has vendor %q, want Maxi", got)
+	}
+}
+
+func TestEachVendorCountsTheEntriesAMergeWouldMoveDeletedOnesIncluded(t *testing.T) {
+	a := newApp(t)
+	ana := a.owner(t, email)
+	a.spend(t, ana, "Maxi", "2026-03-01")
+	gone := a.spend(t, ana, "Maxi", "2026-03-02")
+	lidl := a.spend(t, ana, "Lidl", "2026-03-01")
+
+	assertStatus(t, a.deleteEntry(t, ana, gone.ID), http.StatusNoContent)
+	assertStatus(t, a.deleteEntry(t, ana, lidl.ID), http.StatusNoContent)
+
+	counts := map[string][2]int{}
+	for _, v := range a.managedVendors(t, ana, "") {
+		counts[v.Name] = [2]int{v.UseCount, v.EntryCount}
+	}
+
+	if want := map[string][2]int{"Maxi": {1, 2}, "Lidl": {0, 1}}; !maps.Equal(counts, want) {
+		t.Errorf("use and entry counts = %v, want %v", counts, want)
+	}
+
+	res := a.changeVendor(t, ana, *lidl.VendorID, `{"archived":true}`)
+	assertStatus(t, res, http.StatusOK)
+
+	if got := decodeVendor(t, res); got.UseCount != 0 || got.EntryCount != 1 {
+		t.Errorf("archived Lidl = %+v, want no use and 1 entry", got)
 	}
 }

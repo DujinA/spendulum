@@ -217,8 +217,11 @@ type Settings struct {
 // Vendor defines model for Vendor.
 type Vendor struct {
 	// Archived Left out of the Vendor sheet's list, still on its entries.
-	Archived bool               `json:"archived"`
-	Id       openapi_types.UUID `json:"id"`
+	Archived bool `json:"archived"`
+
+	// EntryCount The number of the user's entries of either kind with this vendor, deleted ones included; a merge moves them all, and while there is one the vendor cannot be deleted.
+	EntryCount int                `json:"entryCount"`
+	Id         openapi_types.UUID `json:"id"`
 
 	// Latest The category and currency of the vendor's latest entry, of the
 	// requested kind when there is one, latest by entry date, then creation

@@ -13,7 +13,6 @@ import (
 )
 
 type Repository interface {
-	DeleteExpiredKeys(ctx context.Context, userID uuid.UUID, createdBefore time.Time) error
 	// Create answers ErrUnknownCategory when the user has no category with that id and kind.
 	Create(ctx context.Context, userID uuid.UUID, e Entry) error
 	// Update stores e's amount, category, vendor, entry date and note; ErrNotFound when the entry is deleted.
@@ -21,13 +20,19 @@ type Repository interface {
 	// Delete keeps the time of the first delete; deleting a deleted entry is no error.
 	Delete(ctx context.Context, userID, id uuid.UUID, at time.Time) error
 	Restore(ctx context.Context, userID, id uuid.UUID) error
-	// ClaimKey answers false when the user already holds the key.
-	ClaimKey(ctx context.Context, userID uuid.UUID, key string, requestHash []byte, entryID uuid.UUID, at time.Time) (bool, error)
-	Key(ctx context.Context, userID uuid.UUID, key string) (requestHash []byte, entryID uuid.UUID, err error)
+	// ReplaceVendor gives every entry with the vendor from, deleted ones too, the vendor to.
+	ReplaceVendor(ctx context.Context, userID, from, to uuid.UUID) error
 	Get(ctx context.Context, userID, id uuid.UUID) (Entry, error)
 	List(ctx context.Context, userID uuid.UUID, after *Cursor, limit int) ([]Entry, error)
 	// EarliestEntryDate reads across users; false when there is no entry.
 	EarliestEntryDate(ctx context.Context) (time.Time, bool, error)
+}
+
+type Keys interface {
+	DeleteExpiredKeys(ctx context.Context, userID uuid.UUID, createdBefore time.Time) error
+	// ClaimKey answers false when the user already holds the key.
+	ClaimKey(ctx context.Context, userID uuid.UUID, key string, requestHash []byte, entryID uuid.UUID, at time.Time) (bool, error)
+	Key(ctx context.Context, userID uuid.UUID, key string) (requestHash []byte, entryID uuid.UUID, err error)
 }
 
 type Vendors interface {
@@ -44,6 +49,7 @@ type Settings interface {
 
 type Deps struct {
 	Repo     Repository
+	Keys     Keys
 	Vendors  Vendors
 	Tx       Transactor
 	Settings Settings
@@ -90,7 +96,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, key string, n Ne
 
 	// Inserting before claiming the key lets a concurrent retry wait on the key, then roll back its own insert.
 	err = s.d.Tx.InTx(ctx, func(ctx context.Context) error {
-		if err := s.d.Repo.DeleteExpiredKeys(ctx, userID, now.Add(-KeyLifetime)); err != nil {
+		if err := s.d.Keys.DeleteExpiredKeys(ctx, userID, now.Add(-KeyLifetime)); err != nil {
 			return err //nolint:wrapcheck // wrapped below
 		}
 
@@ -107,7 +113,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, key string, n Ne
 			return err //nolint:wrapcheck // ErrUnknownCategory must reach the caller as is
 		}
 
-		claimed, err := s.d.Repo.ClaimKey(ctx, userID, key, hash, id, now)
+		claimed, err := s.d.Keys.ClaimKey(ctx, userID, key, hash, id, now)
 
 		switch {
 		case err != nil:
@@ -130,7 +136,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, key string, n Ne
 }
 
 func (s *Service) replay(ctx context.Context, userID uuid.UUID, key string, hash []byte) (Entry, error) {
-	held, entryID, err := s.d.Repo.Key(ctx, userID, key)
+	held, entryID, err := s.d.Keys.Key(ctx, userID, key)
 	if err != nil {
 		return Entry{}, fmt.Errorf("entry: read idempotency key: %w", err)
 	}
@@ -196,6 +202,15 @@ func (s *Service) Restore(ctx context.Context, userID, id uuid.UUID) (Entry, err
 	}
 
 	return s.Get(ctx, userID, id)
+}
+
+// ReplaceVendor moves every entry of a vendor, deleted ones too, to another vendor, for a vendor merge.
+func (s *Service) ReplaceVendor(ctx context.Context, userID, from, to uuid.UUID) error {
+	if err := s.d.Repo.ReplaceVendor(ctx, userID, from, to); err != nil {
+		return fmt.Errorf("entry: replace vendor: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Entry, error) {

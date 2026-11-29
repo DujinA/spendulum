@@ -36,17 +36,18 @@ const (
 	ErrMergeIntoItself RuleError = "A vendor cannot be merged into itself."
 )
 
-// A Vendor as seen for one kind of entry: how many entries of that kind name it, and what the latest of them had.
+// A Vendor with how many entries of one kind, or of either, name it and what the latest of them had; EntryCount counts deleted entries too.
 type Vendor struct {
-	ID       uuid.UUID
-	Name     string
-	Key      string
-	Archived bool
-	UseCount int
-	Latest   *LatestUse
+	ID         uuid.UUID
+	Name       string
+	Key        string
+	Archived   bool
+	UseCount   int
+	EntryCount int
+	Latest     *LatestUse
 }
 
-// LatestUse is the category and currency of a vendor's latest entry of one kind, by entry date, then creation time.
+// LatestUse is the category and currency of a vendor's latest entry, of one kind or of either, by entry date, then creation time.
 type LatestUse struct {
 	CategoryID   uuid.UUID
 	CategoryName string

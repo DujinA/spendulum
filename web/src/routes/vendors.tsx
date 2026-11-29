@@ -10,6 +10,7 @@ import {
   allVendorsQuery,
   deleteVendor,
   mergeVendor,
+  pickableVendorsQuery,
   updateVendor,
   VendorNameTakenError,
   type Vendor,
@@ -396,12 +397,11 @@ function EditVendor({ vendor, onDone }: { vendor: Vendor; onDone: () => void }) 
   );
 }
 
-// Lists the vendors this one can be merged into: any other vendor, archived ones too.
 function MergePicker({ vendor, onPick, onBack }: { vendor: Vendor; onPick: (survivor: Vendor) => void; onBack: () => void }) {
   const api = useApi();
   const [typed, setTyped] = useState("");
   const { data, isFetching, isPlaceholderData } = useQuery({
-    ...allVendorsQuery(api, typed.trim()),
+    ...pickableVendorsQuery(api, typed.trim()),
     placeholderData: keepPreviousData,
   });
   const others = data?.filter((v) => v.id !== vendor.id) ?? [];
@@ -463,7 +463,7 @@ function ConfirmMerge({
             Merge “{vendor.name}” into “{survivor.name}”?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {entriesLabel(vendor.useCount)} will move to “{survivor.name}”, and “{vendor.name}” will be deleted. This
+            {entriesLabel(vendor.entryCount)} will move to “{survivor.name}”, and “{vendor.name}” will be deleted. This
             cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>

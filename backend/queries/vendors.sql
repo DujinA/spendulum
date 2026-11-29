@@ -6,27 +6,29 @@ RETURNING id;
 
 -- name: Vendor :one
 SELECT v.id, v.name, v.key, v.archived,
-    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id AND e.deleted_at IS NULL) AS use_count
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id AND e.deleted_at IS NULL) AS use_count,
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id) AS entry_count
 FROM vendors v
 WHERE v.user_id = @user_id AND v.id = @id;
 
 -- name: VendorByKey :one
 SELECT v.id, v.name, v.key, v.archived,
-    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id AND e.deleted_at IS NULL) AS use_count
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id AND e.deleted_at IS NULL) AS use_count,
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id) AS entry_count
 FROM vendors v
 WHERE v.user_id = @user_id AND v.key = @key;
 
 -- name: UpdateVendor :execrows
 UPDATE vendors SET name = @name, key = @key, archived = @archived WHERE user_id = @user_id AND id = @id;
 
--- name: MoveVendorEntries :exec
-UPDATE entries SET vendor_id = @to_id::uuid WHERE user_id = @user_id AND vendor_id = @from_id::uuid;
-
 -- name: DeleteVendor :execrows
 DELETE FROM vendors WHERE user_id = $1 AND id = $2;
 
 -- name: Vendors :many
-SELECT id, name, key, archived FROM vendors WHERE user_id = $1;
+SELECT v.id, v.name, v.key, v.archived,
+    (SELECT count(*) FROM entries e WHERE e.user_id = v.user_id AND e.vendor_id = v.id) AS entry_count
+FROM vendors v
+WHERE v.user_id = $1;
 
 -- name: VendorUses :many
 SELECT DISTINCT ON (e.vendor_id)

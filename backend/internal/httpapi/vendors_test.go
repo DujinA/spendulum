@@ -15,11 +15,12 @@ import (
 )
 
 type vendorJSON struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Archived bool   `json:"archived"`
-	UseCount int    `json:"useCount"`
-	Latest   *struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Archived   bool   `json:"archived"`
+	UseCount   int    `json:"useCount"`
+	EntryCount int    `json:"entryCount"`
+	Latest     *struct {
 		CategoryID   string `json:"categoryId"`
 		CategoryName string `json:"categoryName"`
 		Currency     string `json:"currency"`

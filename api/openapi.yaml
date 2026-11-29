@@ -397,8 +397,9 @@ paths:
         survivor keeps its name and whether it is archived. There is no undo,
         and the merged vendor's name does not lead to the survivor afterwards.
 
-        Merging a vendor into itself answers 422. When either vendor is not one
-        of the user's, nothing changes and the answer is 404.
+        When either vendor is not one of the user's, nothing changes and the
+        answer is 404, before any other rule. Merging a vendor into itself
+        answers 422.
       tags: [vendors]
       requestBody:
         required: true
@@ -882,7 +883,7 @@ components:
           description: Absent on the last page.
     Vendor:
       type: object
-      required: [id, name, archived, useCount]
+      required: [id, name, archived, useCount, entryCount]
       properties:
         id:
           type: string
@@ -895,6 +896,9 @@ components:
         useCount:
           type: integer
           description: The number of the user's entries with this vendor, deleted ones not counted; of the requested kind when there is one.
+        entryCount:
+          type: integer
+          description: The number of the user's entries of either kind with this vendor, deleted ones included; a merge moves them all, and while there is one the vendor cannot be deleted.
         latest:
           $ref: "#/components/schemas/LatestUse"
     LatestUse:

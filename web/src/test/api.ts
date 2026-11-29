@@ -91,9 +91,11 @@ export interface FakeEntriesOptions {
 
 let nextVendorId = 1;
 
+// Without an entryCount, the vendor has no deleted entries.
 export function fakeVendor(fields: Partial<Vendor> & Pick<Vendor, "name">): Vendor {
   const id = `0195f3a2-0000-7000-8000-${String(nextVendorId++).padStart(12, "0")}`;
-  return { id, archived: false, useCount: 0, ...fields };
+  const useCount = fields.useCount ?? 0;
+  return { id, archived: false, useCount, entryCount: useCount, ...fields };
 }
 
 export interface CreateRequest {
@@ -426,12 +428,10 @@ type VendorNameTaken = components["schemas"]["VendorNameTaken"];
 export interface FakeVendorsOptions {
   // Each vendor with its use count of either kind.
   vendors?: Vendor[];
-  // Ids of vendors that only deleted entries still name, so deleting them answers 409 too.
-  inUse?: string[];
 }
 
 // A fake vendors API that keeps its own state, for More → Vendors and the Vendor sheet; use counts ignore the kind.
-export function fakeVendorsApi({ vendors = [], inUse = [] }: FakeVendorsOptions = {}) {
+export function fakeVendorsApi({ vendors = [] }: FakeVendorsOptions = {}) {
   const state = {
     vendors: vendors.map((v) => ({ ...v })),
     searches: [] as { kind: string | null; name: string | null; includeArchived: boolean }[],
@@ -490,11 +490,11 @@ export function fakeVendorsApi({ vendors = [], inUse = [] }: FakeVendorsOptions 
       state.deletes.push(params.id);
       const vendor = state.vendors.find((v) => v.id === params.id);
       if (!vendor) return problem(404, "Not Found", "");
-      if (vendor.useCount > 0 || inUse.includes(vendor.id)) {
+      if (vendor.entryCount > 0) {
         return problem(
           409,
           "Conflict",
-          "This vendor has entries, so it cannot be deleted. Archive it or merge it into another vendor instead.",
+          "This vendor still has entries, deleted ones included, so it cannot be deleted. Archive it or merge it into another vendor instead.",
         );
       }
       state.vendors = state.vendors.filter((v) => v !== vendor);
@@ -507,6 +507,7 @@ export function fakeVendorsApi({ vendors = [], inUse = [] }: FakeVendorsOptions 
       const survivor = state.vendors.find((v) => v.id === body.survivorId);
       if (!merged || !survivor) return problem(404, "Not Found", "");
       survivor.useCount += merged.useCount;
+      survivor.entryCount += merged.entryCount;
       state.vendors = state.vendors.filter((v) => v !== merged);
       return new HttpResponse(null, { status: 204 });
     }),

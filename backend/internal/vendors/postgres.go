@@ -46,7 +46,7 @@ func (p *Postgres) Get(ctx context.Context, userID, id uuid.UUID) (Vendor, error
 		return Vendor{}, fmt.Errorf("vendors: select one: %w", err)
 	}
 
-	return Vendor{ID: r.ID, Name: r.Name, Key: r.Key, Archived: r.Archived, UseCount: int(r.UseCount)}, nil
+	return Vendor{ID: r.ID, Name: r.Name, Key: r.Key, Archived: r.Archived, UseCount: int(r.UseCount), EntryCount: int(r.EntryCount)}, nil
 }
 
 func (p *Postgres) ByKey(ctx context.Context, userID uuid.UUID, key string) (Vendor, error) {
@@ -59,7 +59,7 @@ func (p *Postgres) ByKey(ctx context.Context, userID uuid.UUID, key string) (Ven
 		return Vendor{}, fmt.Errorf("vendors: select by key: %w", err)
 	}
 
-	return Vendor{ID: r.ID, Name: r.Name, Key: r.Key, Archived: r.Archived, UseCount: int(r.UseCount)}, nil
+	return Vendor{ID: r.ID, Name: r.Name, Key: r.Key, Archived: r.Archived, UseCount: int(r.UseCount), EntryCount: int(r.EntryCount)}, nil
 }
 
 func (p *Postgres) Update(ctx context.Context, userID uuid.UUID, v Vendor) error {
@@ -72,14 +72,6 @@ func (p *Postgres) Update(ctx context.Context, userID uuid.UUID, v Vendor) error
 		return fmt.Errorf("vendors: update: %w", err)
 	case n == 0:
 		return ErrNotFound
-	}
-
-	return nil
-}
-
-func (p *Postgres) MoveEntries(ctx context.Context, userID, from, to uuid.UUID) error {
-	if err := p.q.MoveVendorEntries(ctx, gen.MoveVendorEntriesParams{UserID: userID, FromID: from, ToID: to}); err != nil {
-		return fmt.Errorf("vendors: move entries: %w", err)
 	}
 
 	return nil
@@ -121,7 +113,7 @@ func (p *Postgres) List(ctx context.Context, userID uuid.UUID, kind category.Kin
 
 	out := make([]Vendor, len(rows))
 	for i, r := range rows {
-		out[i] = Vendor{ID: r.ID, Name: r.Name, Key: r.Key, Archived: r.Archived}
+		out[i] = Vendor{ID: r.ID, Name: r.Name, Key: r.Key, Archived: r.Archived, EntryCount: int(r.EntryCount)}
 
 		if u, ok := byVendor[r.ID]; ok {
 			out[i].UseCount = int(u.UseCount)

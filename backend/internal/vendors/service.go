@@ -22,8 +22,6 @@ type Repository interface {
 	ByKey(ctx context.Context, userID uuid.UUID, key string) (Vendor, error)
 	// Update writes name, key and archived; it answers ErrNotFound, or errNameTaken when another vendor has the key.
 	Update(ctx context.Context, userID uuid.UUID, v Vendor) error
-	// MoveEntries gives every entry with the vendor from, deleted ones too, the vendor to; not the entry service's job, as it depends on this one.
-	MoveEntries(ctx context.Context, userID, from, to uuid.UUID) error
 	// Delete answers ErrInUse while any entry, a deleted one too, has the vendor.
 	Delete(ctx context.Context, userID, id uuid.UUID) error
 }
@@ -34,17 +32,23 @@ type Transactor interface {
 
 var errNameTaken = errors.New("vendors: name taken")
 
-type Service struct {
-	repo Repository
-	tx   Transactor
+type Deps struct {
+	Repo Repository
+	Tx   Transactor
+	// MoveEntries is the entry service's ReplaceVendor; a func, so wiring can close over the entry service, which needs this one first.
+	MoveEntries func(ctx context.Context, userID, from, to uuid.UUID) error
 }
 
-func NewService(repo Repository, tx Transactor) *Service {
-	return &Service{repo: repo, tx: tx}
+type Service struct {
+	d Deps
+}
+
+func NewService(d Deps) *Service {
+	return &Service{d: d}
 }
 
 func (s *Service) Search(ctx context.Context, userID uuid.UUID, kind category.Kind, name string, includeArchived bool) (Matches, error) {
-	all, err := s.repo.List(ctx, userID, kind)
+	all, err := s.d.Repo.List(ctx, userID, kind)
 	if err != nil {
 		return Matches{}, fmt.Errorf("vendors: list: %w", err)
 	}
@@ -66,12 +70,12 @@ func (s *Service) Use(ctx context.Context, userID uuid.UUID, name string) (uuid.
 		return uuid.Nil, fmt.Errorf("vendors: new id: %w", err)
 	}
 
-	return s.repo.Use(ctx, userID, Vendor{ID: id, Name: name, Key: key}) //nolint:wrapcheck // the repository already says what failed
+	return s.d.Repo.Use(ctx, userID, Vendor{ID: id, Name: name, Key: key}) //nolint:wrapcheck // the repository already says what failed
 }
 
 // Update renames, archives or unarchives the vendor; its entries name it by id, so they follow a rename.
 func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, ch Change) (Vendor, error) {
-	v, err := s.repo.Get(ctx, userID, id)
+	v, err := s.d.Repo.Get(ctx, userID, id)
 	if err != nil {
 		return Vendor{}, err //nolint:wrapcheck // ErrNotFound must reach the caller as is
 	}
@@ -81,7 +85,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, ch Change) (
 		return Vendor{}, err
 	}
 
-	err = s.repo.Update(ctx, userID, v)
+	err = s.d.Repo.Update(ctx, userID, v)
 
 	switch {
 	case errors.Is(err, errNameTaken):
@@ -94,7 +98,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, ch Change) (
 }
 
 func (s *Service) nameTakenBy(ctx context.Context, userID uuid.UUID, key string) error {
-	holder, err := s.repo.ByKey(ctx, userID, key)
+	holder, err := s.d.Repo.ByKey(ctx, userID, key)
 	if err != nil {
 		return fmt.Errorf("vendors: read the vendor with the same key: %w", err)
 	}
@@ -103,30 +107,35 @@ func (s *Service) nameTakenBy(ctx context.Context, userID uuid.UUID, key string)
 }
 
 func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
-	return s.repo.Delete(ctx, userID, id) //nolint:wrapcheck // ErrNotFound and ErrInUse must reach the caller as is
+	return s.d.Repo.Delete(ctx, userID, id) //nolint:wrapcheck // ErrNotFound and ErrInUse must reach the caller as is
 }
 
 // Merge folds the vendor into the survivor in one transaction: the survivor takes every entry, deleted ones too, and the vendor stops existing.
 func (s *Service) Merge(ctx context.Context, userID, id, survivorID uuid.UUID) error {
-	if id == survivorID {
-		return ErrMergeIntoItself
-	}
-
-	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		if _, err := s.repo.Get(ctx, userID, survivorID); err != nil {
-			return err //nolint:wrapcheck // ErrNotFound must reach the caller as is
+	err := s.d.Tx.InTx(ctx, func(ctx context.Context) error {
+		// Another user's vendor answers ErrNotFound before any rule, so it never shows it exists.
+		for _, v := range []uuid.UUID{id, survivorID} {
+			if _, err := s.d.Repo.Get(ctx, userID, v); err != nil {
+				return err //nolint:wrapcheck // ErrNotFound must reach the caller as is
+			}
 		}
 
-		if err := s.repo.MoveEntries(ctx, userID, id, survivorID); err != nil {
-			return err //nolint:wrapcheck // wrapped below
+		if id == survivorID {
+			return ErrMergeIntoItself
 		}
 
-		return s.repo.Delete(ctx, userID, id)
+		if err := s.d.MoveEntries(ctx, userID, id, survivorID); err != nil {
+			return err
+		}
+
+		return s.d.Repo.Delete(ctx, userID, id)
 	})
 
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return ErrNotFound
+	case errors.Is(err, ErrMergeIntoItself):
+		return ErrMergeIntoItself
 	case err != nil:
 		return fmt.Errorf("vendors: merge: %w", err)
 	}

@@ -23,18 +23,28 @@ export function vendorsQuery(api: ApiClient, kind: Kind, name: string) {
   });
 }
 
-// More → Vendors: archived vendors too, with use counts of either kind; a match comes first.
-export function allVendorsQuery(api: ApiClient, name: string) {
+// Vendors with use counts of either kind, the match first; an archived one is listed only as the match unless includeArchived.
+function eitherKindVendorsQuery(api: ApiClient, name: string, includeArchived: boolean) {
   return queryOptions({
-    queryKey: [...vendorsQueryKey, "all", name],
+    queryKey: [...vendorsQueryKey, includeArchived ? "all" : "unarchived", name],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/vendors", {
-        params: { query: name ? { includeArchived: true, name } : { includeArchived: true } },
+        params: { query: name ? { includeArchived, name } : { includeArchived } },
       });
       if (!data) throw apiError(response, error);
       return data.match ? [data.match, ...data.vendors] : data.vendors;
     },
   });
+}
+
+// More → Vendors lists archived vendors too.
+export function allVendorsQuery(api: ApiClient, name: string) {
+  return eitherKindVendorsQuery(api, name, true);
+}
+
+// A picker leaves archived vendors out, but the exact name finds one, as the Vendor sheet does.
+export function pickableVendorsQuery(api: ApiClient, name: string) {
+  return eitherKindVendorsQuery(api, name, false);
 }
 
 // A rename to another vendor's name, which the renamed one can be merged into instead.

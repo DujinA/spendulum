@@ -102,7 +102,7 @@ func (h Handler) DeleteVendor(ctx context.Context, req gen.DeleteVendorRequestOb
 	case errors.Is(err, ErrInUse):
 		return gen.DeleteVendor409ApplicationProblemPlusJSONResponse{
 			ConflictApplicationProblemPlusJSONResponse: gen.ConflictApplicationProblemPlusJSONResponse(problem.New(
-				http.StatusConflict, "This vendor has entries, so it cannot be deleted. Archive it or merge it into another vendor instead.",
+				http.StatusConflict, "This vendor still has entries, deleted ones included, so it cannot be deleted. Archive it or merge it into another vendor instead.",
 			)),
 		}, nil
 	case err != nil:
@@ -141,7 +141,7 @@ func toJSONs(vs []Vendor) []gen.Vendor {
 }
 
 func toJSON(v Vendor) gen.Vendor {
-	out := gen.Vendor{Id: v.ID, Name: v.Name, Archived: v.Archived, UseCount: v.UseCount}
+	out := gen.Vendor{Id: v.ID, Name: v.Name, Archived: v.Archived, UseCount: v.UseCount, EntryCount: v.EntryCount}
 
 	if v.Latest != nil {
 		out.Latest = &gen.LatestUse{CategoryId: v.Latest.CategoryID, CategoryName: v.Latest.CategoryName, Currency: v.Latest.Currency}

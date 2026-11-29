@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/DujinA/spendulum/backend/internal/category"
+	"github.com/DujinA/spendulum/backend/internal/entry"
 	"github.com/DujinA/spendulum/backend/internal/platform/db/dbtest"
 	"github.com/DujinA/spendulum/backend/internal/vendors"
 )
@@ -33,7 +34,8 @@ func TestAMergeThatFailsPartWayMovesNoEntryAndKeepsTheVendor(t *testing.T) {
 	f.entry(t, user, fakeEntry{category.Expense, groceries, maxy, "RSD", "2026-03-01", at})
 	f.entry(t, user, fakeEntry{category.Expense, groceries, maxi, "RSD", "2026-03-01", at})
 
-	svc := vendors.NewService(failingDelete{f.repo}, f.d)
+	entries := entry.NewService(entry.Deps{Repo: entry.NewPostgres(f.d.Queries())})
+	svc := vendors.NewService(vendors.Deps{Repo: failingDelete{f.repo}, Tx: f.d, MoveEntries: entries.ReplaceVendor})
 	if err := svc.Merge(t.Context(), user, maxy, maxi); !errors.Is(err, errDeleteFailed) {
 		t.Fatalf("Merge = %v, want the delete's error", err)
 	}

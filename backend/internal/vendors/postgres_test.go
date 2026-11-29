@@ -181,7 +181,7 @@ func TestListCountsEntriesOfTheKindAndTakesTheLatestByEntryDateThenCreationTime(
 	}
 }
 
-func TestListWithoutAKindCountsEntriesOfEitherKind(t *testing.T) {
+func TestListWithoutAKindCountsEntriesOfEitherKindAndEveryEntryDeletedOnesToo(t *testing.T) {
 	f := newFixture(t)
 	user := dbtest.NewUser(t, f.d.Queries())
 	groceries := f.category(t, user, category.Expense, "Groceries")
@@ -198,8 +198,8 @@ func TestListWithoutAKindCountsEntriesOfEitherKind(t *testing.T) {
 	}
 
 	want := vendors.LatestUse{CategoryID: gifts, CategoryName: "Gifts", Currency: "EUR"}
-	if got := f.list(t, user, "")["Maxi"]; got.UseCount != 2 || got.Latest == nil || *got.Latest != want {
-		t.Errorf("Maxi of either kind = %+v (latest %+v), want 2 uses, latest %+v", got, got.Latest, want)
+	if got := f.list(t, user, "")["Maxi"]; got.UseCount != 2 || got.EntryCount != 3 || got.Latest == nil || *got.Latest != want {
+		t.Errorf("Maxi of either kind = %+v (latest %+v), want 2 uses, 3 entries with the deleted one, latest %+v", got, got.Latest, want)
 	}
 }
 
@@ -250,12 +250,11 @@ func TestOneUserNeverSeesNorChangesAnotherUsersVendors(t *testing.T) {
 	}
 }
 
-func TestOneUserNeverReadsRenamesMovesNorDeletesAnotherUsersVendor(t *testing.T) {
+func TestOneUserNeverReadsRenamesNorDeletesAnotherUsersVendor(t *testing.T) {
 	f := newFixture(t)
 	a, b := dbtest.NewUser(t, f.d.Queries()), dbtest.NewUser(t, f.d.Queries())
 	groceries := f.category(t, a, category.Expense, "Groceries")
 	aMaxi := f.use(t, a, "Maxi")
-	bLidl := f.use(t, b, "Lidl")
 	f.entry(t, a, fakeEntry{category.Expense, groceries, aMaxi, "RSD", "2026-03-01", time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)})
 
 	if _, err := f.repo.Get(t.Context(), b, aMaxi); !errors.Is(err, vendors.ErrNotFound) {
@@ -269,10 +268,6 @@ func TestOneUserNeverReadsRenamesMovesNorDeletesAnotherUsersVendor(t *testing.T)
 	renamed := vendors.Vendor{ID: aMaxi, Name: "Mine now", Key: namekey.Of("Mine now")}
 	if err := f.repo.Update(t.Context(), b, renamed); !errors.Is(err, vendors.ErrNotFound) {
 		t.Errorf("B's Update of A's vendor = %v, want ErrNotFound", err)
-	}
-
-	if err := f.repo.MoveEntries(t.Context(), b, aMaxi, bLidl); err != nil {
-		t.Errorf("B's MoveEntries from A's vendor = %v, want nothing moved and no error", err)
 	}
 
 	if err := f.repo.Delete(t.Context(), b, aMaxi); !errors.Is(err, vendors.ErrNotFound) {
