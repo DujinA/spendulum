@@ -153,6 +153,18 @@ describe("More → Vendors", () => {
     expect(fake.merges).toEqual([]);
   });
 
+  it("drops the offer to merge once the refused name is edited", async () => {
+    await openVendors();
+
+    const sheet = await openVendor("Maxy");
+    await rename(sheet, "Maxi");
+    await within(sheet).findByRole("button", { name: "Merge into Maxi" });
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Name" }), "mum");
+
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: "Merge into Maxi" })).not.toBeInTheDocument();
+  });
+
   it("merges only once the dialog is confirmed, and offers no Undo", async () => {
     const { fake } = await openVendors();
 

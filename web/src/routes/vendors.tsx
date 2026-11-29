@@ -313,6 +313,7 @@ function EditVendor({ vendor, onDone }: { vendor: Vendor; onDone: () => void }) 
             value={name}
             onChange={(event) => {
               setName(event.target.value);
+              change.reset();
             }}
           />
         </div>

@@ -60,7 +60,7 @@ export class VendorNameTakenError extends ApiError {
 export async function updateVendor(api: ApiClient, id: string, body: VendorChange) {
   const { data, error, response } = await api.PATCH("/api/vendors/{id}", { params: { path: { id } }, body });
   if (data) return data;
-  if ("vendor" in error) throw new VendorNameTakenError(error.detail, error.vendor);
+  if (response.status === 409 && "vendor" in error) throw new VendorNameTakenError(error.detail, error.vendor);
   throw apiError(response, error);
 }
 
