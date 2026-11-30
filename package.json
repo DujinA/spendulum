@@ -6,6 +6,6 @@
     "node": ">=26"
   },
   "devDependencies": {
-    "@redocly/cli": "2.76.0"
+    "@redocly/cli": "2.84.0"
   }
 }
