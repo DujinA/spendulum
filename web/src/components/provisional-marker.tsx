@@ -25,6 +25,7 @@ export function ProvisionalMarker({ rateDate }: { rateDate: string | undefined }
         <Popover.Content
           side="top"
           sideOffset={6}
+          collisionPadding={16}
           className="bg-popover text-popover-foreground z-50 rounded-md border px-3 py-2 text-sm shadow-md"
           onClick={(event) => {
             event.stopPropagation();
