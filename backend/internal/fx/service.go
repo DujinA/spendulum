@@ -24,6 +24,8 @@ type Repository interface {
 	SaveRates(ctx context.Context, rates []Rate) error
 	// LatestRates returns, for each currency that has one, its newest rate on or before the date.
 	LatestRates(ctx context.Context, currencies []string, on time.Time) ([]Rate, error)
+	// Rates returns every stored rate of the currencies dated from through to.
+	Rates(ctx context.Context, currencies []string, from, to time.Time) ([]Rate, error)
 	LastRateDate(ctx context.Context) (time.Time, bool, error)
 	// RateDates returns the distinct dates in [from, to] that have at least one stored rate.
 	RateDates(ctx context.Context, from, to time.Time) ([]time.Time, error)
@@ -129,6 +131,46 @@ func (s *Service) Convert(ctx context.Context, amount int64, from, to string, on
 	}
 
 	return NewRateBook(currencies, rates, last).Convert(amount, from, to, on)
+}
+
+// Book loads once the rates that convert amounts in these currencies dated from through to.
+func (s *Service) Book(ctx context.Context, currencies []string, from, to time.Time) (*RateBook, error) {
+	from, to = civil(from), civil(to)
+
+	all, err := s.d.Repo.Currencies(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("fx: currencies: %w", err)
+	}
+
+	last, _, err := s.d.Repo.LastRateDate(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("fx: last rate date: %w", err)
+	}
+
+	before, err := s.d.Repo.LatestRates(ctx, currencies, from)
+	if err != nil {
+		return nil, fmt.Errorf("fx: latest rates: %w", err)
+	}
+
+	during, err := s.d.Repo.Rates(ctx, currencies, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("fx: rates: %w", err)
+	}
+
+	return NewRateBook(all, mergeRates(before, during), last), nil
+}
+
+// The latest rate on or before from is also the first of the range when one falls on from.
+func mergeRates(before, during []Rate) []Rate {
+	out := slices.Clone(during)
+
+	for _, r := range before {
+		if !slices.ContainsFunc(during, func(d Rate) bool { return d.Currency == r.Currency && d.Date.Equal(r.Date) }) {
+			out = append(out, r)
+		}
+	}
+
+	return out
 }
 
 func (s *Service) fetch(ctx context.Context, ranges []dateRange) error {

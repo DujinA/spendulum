@@ -198,7 +198,7 @@ describe("filtering the entry list", () => {
 
     await userEvent.selectOptions(period, "All");
     await waitFor(() => {
-      expect(api.listSearches.at(-1)?.toString()).toBe("");
+      expect(api.listSearches.at(-1)?.toString()).toBe("displayCurrency=RSD");
     });
   });
 
@@ -294,7 +294,7 @@ describe("filtering the entry list", () => {
     );
 
     await expectTitles(allTitles);
-    expect(api.listSearches.at(-1)?.toString()).toBe("");
+    expect(api.listSearches.at(-1)?.toString()).toBe("displayCurrency=RSD");
     expect(await summary()).not.toBeInTheDocument();
   });
 });

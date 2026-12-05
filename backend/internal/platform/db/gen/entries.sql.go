@@ -177,7 +177,7 @@ type EntriesRow struct {
 	CreatedAt    time.Time
 }
 
-// An absent cursor or filter matches every entry. EntryTotals repeats this filter; change both together.
+// An absent cursor or filter matches every entry. EntryDayTotals repeats this filter; change both together.
 func (q *Queries) Entries(ctx context.Context, arg EntriesParams) ([]EntriesRow, error) {
 	rows, err := q.db.Query(ctx, entries,
 		arg.UserID,
@@ -271,8 +271,8 @@ func (q *Queries) Entry(ctx context.Context, arg EntryParams) (EntryRow, error) 
 	return i, err
 }
 
-const entryTotals = `-- name: EntryTotals :many
-SELECT e.kind, e.currency, count(*) AS entry_count, sum(e.amount)::bigint AS total
+const entryDayTotals = `-- name: EntryDayTotals :many
+SELECT e.kind, e.currency, e.entry_date, count(*) AS entry_count, sum(e.amount)::bigint AS total
 FROM entries e
 JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
@@ -291,11 +291,11 @@ WHERE e.user_id = $1 AND e.deleted_at IS NULL
         OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= $9::text::numeric
             AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
                 < $9::text::numeric + power(10::numeric, -scale($9::text::numeric))))
-GROUP BY e.kind, e.currency
-ORDER BY e.kind, e.currency
+GROUP BY e.kind, e.currency, e.entry_date
+ORDER BY e.kind, e.currency, e.entry_date
 `
 
-type EntryTotalsParams struct {
+type EntryDayTotalsParams struct {
 	UserID      uuid.UUID
 	Kind        *string
 	CategoryIds []uuid.UUID
@@ -307,16 +307,17 @@ type EntryTotalsParams struct {
 	Number      *string
 }
 
-type EntryTotalsRow struct {
+type EntryDayTotalsRow struct {
 	Kind       string
 	Currency   string
+	EntryDate  time.Time
 	EntryCount int64
 	Total      int64
 }
 
-// The entries Entries lists for the same filter, counted and summed per kind and currency as typed.
-func (q *Queries) EntryTotals(ctx context.Context, arg EntryTotalsParams) ([]EntryTotalsRow, error) {
-	rows, err := q.db.Query(ctx, entryTotals,
+// The entries Entries lists for the same filter, counted and summed per kind, currency and entry date as typed.
+func (q *Queries) EntryDayTotals(ctx context.Context, arg EntryDayTotalsParams) ([]EntryDayTotalsRow, error) {
+	rows, err := q.db.Query(ctx, entryDayTotals,
 		arg.UserID,
 		arg.Kind,
 		arg.CategoryIds,
@@ -331,12 +332,13 @@ func (q *Queries) EntryTotals(ctx context.Context, arg EntryTotalsParams) ([]Ent
 		return nil, err
 	}
 	defer rows.Close()
-	items := []EntryTotalsRow{}
+	items := []EntryDayTotalsRow{}
 	for rows.Next() {
-		var i EntryTotalsRow
+		var i EntryDayTotalsRow
 		if err := rows.Scan(
 			&i.Kind,
 			&i.Currency,
+			&i.EntryDate,
 			&i.EntryCount,
 			&i.Total,
 		); err != nil {
@@ -369,6 +371,39 @@ func (q *Queries) IdempotencyKey(ctx context.Context, arg IdempotencyKeyParams) 
 	var i IdempotencyKeyRow
 	err := row.Scan(&i.RequestHash, &i.EntryID)
 	return i, err
+}
+
+const recentEntryCurrencies = `-- name: RecentEntryCurrencies :many
+SELECT currency FROM entries
+WHERE user_id = $1 AND deleted_at IS NULL
+GROUP BY currency
+ORDER BY max(created_at) DESC, currency
+LIMIT $2
+`
+
+type RecentEntryCurrenciesParams struct {
+	UserID  uuid.UUID
+	MaxRows int32
+}
+
+func (q *Queries) RecentEntryCurrencies(ctx context.Context, arg RecentEntryCurrenciesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, recentEntryCurrencies, arg.UserID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var currency string
+		if err := rows.Scan(&currency); err != nil {
+			return nil, err
+		}
+		items = append(items, currency)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const replaceEntriesVendor = `-- name: ReplaceEntriesVendor :exec
@@ -405,12 +440,13 @@ func (q *Queries) RestoreEntry(ctx context.Context, arg RestoreEntryParams) (int
 
 const updateEntry = `-- name: UpdateEntry :execrows
 UPDATE entries
-SET amount = $1, category_id = $2, vendor_id = $3, entry_date = $4, note = $5
-WHERE user_id = $6 AND id = $7 AND deleted_at IS NULL
+SET amount = $1, currency = $2, category_id = $3, vendor_id = $4, entry_date = $5, note = $6
+WHERE user_id = $7 AND id = $8 AND deleted_at IS NULL
 `
 
 type UpdateEntryParams struct {
 	Amount     int64
+	Currency   string
 	CategoryID uuid.UUID
 	VendorID   *uuid.UUID
 	EntryDate  time.Time
@@ -422,6 +458,7 @@ type UpdateEntryParams struct {
 func (q *Queries) UpdateEntry(ctx context.Context, arg UpdateEntryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateEntry,
 		arg.Amount,
+		arg.Currency,
 		arg.CategoryID,
 		arg.VendorID,
 		arg.EntryDate,

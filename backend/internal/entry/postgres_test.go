@@ -282,7 +282,7 @@ func TestIdempotencyKeysAreScopedByUserAndFreedWhenExpired(t *testing.T) {
 	}
 }
 
-func TestUpdateReplacesAmountCategoryVendorDateAndNoteButKeepsKindAndCurrency(t *testing.T) {
+func TestUpdateReplacesAmountCurrencyCategoryVendorDateAndNoteButKeepsKind(t *testing.T) {
 	f := newFixture(t)
 	user := dbtest.NewUser(t, f.d.Queries())
 	groceries := f.category(t, user, category.Expense, "Groceries")
@@ -305,8 +305,8 @@ func TestUpdateReplacesAmountCategoryVendorDateAndNoteButKeepsKindAndCurrency(t 
 
 	if got.Amount != -2500 || got.CategoryID != eatingOut || got.CategoryName != "Eating out" || got.VendorID != maxi ||
 		!got.EntryDate.Equal(day(t, "2026-02-27")) || got.Note != "returned" ||
-		got.Kind != category.Expense || got.Currency != "RSD" || !got.CreatedAt.Equal(created.CreatedAt) {
-		t.Errorf("Get after Update = %+v, want the change on an RSD expense", got)
+		got.Kind != category.Expense || got.Currency != "EUR" || !got.CreatedAt.Equal(created.CreatedAt) {
+		t.Errorf("Get after Update = %+v, want the change in EUR on an expense", got)
 	}
 
 	change.VendorID = uuid.Nil

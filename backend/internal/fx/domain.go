@@ -68,6 +68,12 @@ func NewRateBook(currencies []Currency, rates []Rate, lastSynced time.Time) *Rat
 	return b
 }
 
+func (b *RateBook) Supports(code string) bool {
+	_, ok := b.currencies[code]
+
+	return ok
+}
+
 // Convert uses each currency's latest rate on or before the entry date; past the last synced date it is provisional.
 func (b *RateBook) Convert(amount int64, from, to string, on time.Time) (Conversion, error) {
 	if from == to {

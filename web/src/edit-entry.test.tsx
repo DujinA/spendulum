@@ -116,7 +116,7 @@ describe("edit form", () => {
       {
         id: entry.id,
         idempotencyKey: null,
-        body: { amount: -199050, categoryId: eatingOut.id, entryDate: "2026-02-27", note: "returned", vendorName: "Maxi" },
+        body: { amount: -199050, currency: "RSD", categoryId: eatingOut.id, entryDate: "2026-02-27", note: "returned", vendorName: "Maxi" },
       },
     ]);
     const row = await screen.findByRole("link", { name: /Maxi/ });

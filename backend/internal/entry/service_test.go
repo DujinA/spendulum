@@ -1,10 +1,13 @@
 package entry_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,12 +25,17 @@ func newService(repo *fakeRepo) *entry.Service {
 }
 
 func newServiceWithVendors(repo *fakeRepo, vendors *fakeVendors) *entry.Service {
+	return newServiceWithRates(repo, vendors, &fakeRates{currencies: supported()})
+}
+
+func newServiceWithRates(repo *fakeRepo, vendors *fakeVendors, rates *fakeRates) *entry.Service {
 	return entry.NewService(entry.Deps{
 		Repo:     repo,
 		Keys:     repo,
 		Vendors:  vendors,
 		Tx:       fakeTx{},
 		Settings: fakeSettings{settings.Settings{PrimaryCurrency: "RSD", TimeZone: "Europe/Belgrade"}},
+		Rates:    rates,
 		Now:      func() time.Time { return time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC) },
 	})
 }
@@ -397,7 +405,7 @@ func (f *fakeRepo) Update(ctx context.Context, userID uuid.UUID, e entry.Entry) 
 		return err
 	}
 
-	current.Amount, current.CategoryID, current.VendorID, current.EntryDate, current.Note = e.Amount, e.CategoryID, e.VendorID, e.EntryDate, e.Note
+	current.Amount, current.Currency, current.CategoryID, current.VendorID, current.EntryDate, current.Note = e.Amount, e.Currency, e.CategoryID, e.VendorID, e.EntryDate, e.Note
 	f.entries[e.ID] = current
 
 	return nil
@@ -431,12 +439,47 @@ func (f *fakeRepo) EarliestEntryDate(context.Context) (time.Time, bool, error) {
 	return time.Time{}, false, nil
 }
 
-func (f *fakeRepo) List(context.Context, uuid.UUID, entry.Filter, *entry.Cursor, int) ([]entry.Entry, error) {
-	return nil, nil
+// List ignores the filter and the cursor: newest entry date first, then newest created first.
+func (f *fakeRepo) List(_ context.Context, _ uuid.UUID, _ entry.Filter, _ *entry.Cursor, limit int) ([]entry.Entry, error) {
+	var out []entry.Entry
+
+	for id, e := range f.entries {
+		if _, deleted := f.deletedAt[id]; !deleted {
+			out = append(out, e)
+		}
+	}
+
+	slices.SortFunc(out, func(a, b entry.Entry) int {
+		return cmp.Or(b.EntryDate.Compare(a.EntryDate), b.CreatedAt.Compare(a.CreatedAt), strings.Compare(b.ID.String(), a.ID.String()))
+	})
+
+	return out[:min(limit, len(out))], nil
 }
 
-func (f *fakeRepo) Totals(context.Context, uuid.UUID, entry.Filter) ([]entry.Total, error) {
-	return nil, nil
+// DayTotals ignores the filter.
+func (f *fakeRepo) DayTotals(ctx context.Context, userID uuid.UUID, filter entry.Filter) ([]entry.DayTotal, error) {
+	entries, _ := f.List(ctx, userID, filter, nil, len(f.entries))
+
+	var out []entry.DayTotal
+
+	for _, e := range entries {
+		i := slices.IndexFunc(out, func(t entry.DayTotal) bool {
+			return t.Kind == e.Kind && t.Currency == e.Currency && t.EntryDate.Equal(e.EntryDate)
+		})
+		if i < 0 {
+			out = append(out, entry.DayTotal{Kind: e.Kind, Currency: e.Currency, EntryDate: e.EntryDate})
+			i = len(out) - 1
+		}
+
+		out[i].Count++
+		out[i].Amount += e.Amount
+	}
+
+	slices.SortFunc(out, func(a, b entry.DayTotal) int {
+		return cmp.Or(strings.Compare(string(a.Kind), string(b.Kind)), strings.Compare(a.Currency, b.Currency), a.EntryDate.Compare(b.EntryDate))
+	})
+
+	return out, nil
 }
 
 type fakeTx struct{}
@@ -446,3 +489,7 @@ func (fakeTx) InTx(ctx context.Context, fn func(ctx context.Context) error) erro
 type fakeSettings struct{ s settings.Settings }
 
 func (f fakeSettings) Get(context.Context, uuid.UUID) (settings.Settings, error) { return f.s, nil }
+
+func (f *fakeRepo) RecentCurrencies(context.Context, uuid.UUID, int) ([]string, error) {
+	return nil, nil
+}

@@ -10,6 +10,7 @@ export type EntryChange = components["schemas"]["EntryChange"];
 export type Kind = components["schemas"]["Kind"];
 export type Category = components["schemas"]["Category"];
 export type EntrySummary = components["schemas"]["EntrySummary"];
+export type ConvertedAmount = components["schemas"]["ConvertedAmount"];
 export type EntryFilter = NonNullable<operations["getEntrySummary"]["parameters"]["query"]>;
 
 export function settingsQuery(api: ApiClient) {
@@ -36,6 +37,19 @@ export function currenciesQuery(api: ApiClient) {
   });
 }
 
+export const recentCurrenciesQueryKey = ["recentCurrencies"] as const;
+
+export function recentCurrenciesQuery(api: ApiClient) {
+  return queryOptions({
+    queryKey: recentCurrenciesQueryKey,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/entries/currencies");
+      if (!data) throw apiError(response, error);
+      return data;
+    },
+  });
+}
+
 export function categoriesQuery(api: ApiClient) {
   return queryOptions({
     queryKey: ["categories"],
@@ -49,12 +63,16 @@ export function categoriesQuery(api: ApiClient) {
 
 export const entriesQueryKey = ["entries"] as const;
 
-// A change to an entry also changes its vendor's use count and latest category.
-export function invalidateEntries(queryClient: QueryClient) {
+// A change to an entry also changes its vendor's use count, latest category and currency, and the recently used currencies.
+export function invalidateEntryUses(queryClient: QueryClient) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: entriesQueryKey }),
     queryClient.invalidateQueries({ queryKey: vendorsQueryKey }),
+    queryClient.invalidateQueries({ queryKey: recentCurrenciesQueryKey }),
   ]);
+}
+
+export function invalidateEntries(queryClient: QueryClient) {
+  return Promise.all([queryClient.invalidateQueries({ queryKey: entriesQueryKey }), invalidateEntryUses(queryClient)]);
 }
 
 export function entriesQuery(api: ApiClient, filter: EntryFilter) {

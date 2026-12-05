@@ -172,6 +172,21 @@ func (r *fakeRepo) LatestRates(_ context.Context, currencies []string, on time.T
 	return out, nil
 }
 
+func (r *fakeRepo) Rates(_ context.Context, currencies []string, from, to time.Time) ([]fx.Rate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var out []fx.Rate
+
+	for k, rt := range r.rates {
+		if slices.Contains(currencies, k.currency) && !k.date.Before(from) && !k.date.After(to) {
+			out = append(out, rt)
+		}
+	}
+
+	return out, nil
+}
+
 func (r *fakeRepo) LastRateDate(context.Context) (time.Time, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

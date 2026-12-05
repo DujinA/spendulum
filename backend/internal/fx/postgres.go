@@ -80,15 +80,38 @@ func (p *Postgres) LatestRates(ctx context.Context, currencies []string, on time
 	out := make([]Rate, len(rows))
 
 	for i, r := range rows {
-		perEUR, ok := new(big.Rat).SetString(r.PerEur)
-		if !ok {
-			return nil, fmt.Errorf("fx: stored rate %q of %s is not a number", r.PerEur, r.Currency)
+		if out[i], err = storedRate(r.Currency, r.RateDate, r.PerEur); err != nil {
+			return nil, err
 		}
-
-		out[i] = Rate{Currency: r.Currency, Date: r.RateDate, PerEUR: perEUR}
 	}
 
 	return out, nil
+}
+
+func (p *Postgres) Rates(ctx context.Context, currencies []string, from, to time.Time) ([]Rate, error) {
+	rows, err := p.q.Rates(ctx, gen.RatesParams{Currencies: currencies, FromDate: civil(from), ToDate: civil(to)})
+	if err != nil {
+		return nil, fmt.Errorf("fx: select rates: %w", err)
+	}
+
+	out := make([]Rate, len(rows))
+
+	for i, r := range rows {
+		if out[i], err = storedRate(r.Currency, r.RateDate, r.PerEur); err != nil {
+			return nil, err
+		}
+	}
+
+	return out, nil
+}
+
+func storedRate(currency string, date time.Time, perEUR string) (Rate, error) {
+	v, ok := new(big.Rat).SetString(perEUR)
+	if !ok {
+		return Rate{}, fmt.Errorf("fx: stored rate %q of %s is not a number", perEUR, currency)
+	}
+
+	return Rate{Currency: currency, Date: date, PerEUR: v}, nil
 }
 
 func (p *Postgres) LastRateDate(ctx context.Context) (time.Time, bool, error) {

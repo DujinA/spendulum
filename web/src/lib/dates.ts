@@ -30,3 +30,9 @@ export function dayLabel(date: string, today: string) {
     .map((part) => part.value)
     .join(" ");
 }
+
+export function longDate(date: string) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(
+    utcDate(date),
+  );
+}

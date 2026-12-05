@@ -1,4 +1,14 @@
-import { findCurrency, formatMoney, formatTyped, parseAmount, pressKey, toMinorUnits, toTyped } from "@/lib/money";
+import {
+  currencyChoices,
+  findCurrency,
+  fitTyped,
+  formatMoney,
+  formatTyped,
+  parseAmount,
+  pressKey,
+  toMinorUnits,
+  toTyped,
+} from "@/lib/money";
 
 const rsd = { code: "RSD", minorUnits: 2 };
 const jpy = { code: "JPY", minorUnits: 0 };
@@ -107,5 +117,34 @@ describe("parseAmount", () => {
     ["1234567890123", rsd],
   ])("refuses %j in %o", (text, currency) => {
     expect(parseAmount(text, currency)).toBeUndefined();
+  });
+});
+
+describe("fitTyped", () => {
+  it.each([
+    ["12.50", rsd, "12.50"],
+    ["12.50", jpy, "12"],
+    ["12.", jpy, "12"],
+    ["1.234", rsd, "1.23"],
+    ["1.2", kwd, "1.2"],
+    ["", jpy, ""],
+  ])("keeps %s typed in another currency as %s in %o", (typed, currency, want) => {
+    expect(fitTyped(typed, currency)).toBe(want);
+  });
+});
+
+describe("currencyChoices", () => {
+  it("puts the primary currency first, then the recently used supported ones, then every other supported one", () => {
+    expect(currencyChoices("RSD", ["USD", "RSD", "HRK", "EUR"], ["CHF", "EUR", "JPY", "RSD", "USD"])).toEqual([
+      { code: "RSD", hint: "Primary" },
+      { code: "USD", hint: "Recently used" },
+      { code: "EUR", hint: "Recently used" },
+      { code: "CHF" },
+      { code: "JPY" },
+    ]);
+  });
+
+  it("offers the primary currency before the first rate sync lists any", () => {
+    expect(currencyChoices("RSD", [], [])).toEqual([{ code: "RSD", hint: "Primary" }]);
   });
 });

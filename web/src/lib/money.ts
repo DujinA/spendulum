@@ -81,3 +81,26 @@ export function parseAmount(text: string, currency: Currency) {
   if (fraction.length > currency.minorUnits) return undefined;
   return Number(whole + fraction.padEnd(currency.minorUnits, "0"));
 }
+
+// The amount typed in one currency, cut to another's minor units when the currency changes: "12.50" in JPY is "12".
+export function fitTyped(typed: string, currency: Currency) {
+  const [whole = "", fraction] = typed.split(".");
+  if (fraction === undefined) return typed;
+  if (currency.minorUnits === 0) return whole;
+  return `${whole}.${fraction.slice(0, currency.minorUnits)}`;
+}
+
+export interface CurrencyChoice {
+  code: string;
+  hint?: "Primary" | "Recently used";
+}
+
+// The primary currency is offered even before the first rate sync lists it; a recent one the provider dropped is not.
+export function currencyChoices(primary: string, recent: readonly string[], supported: readonly string[]): CurrencyChoice[] {
+  const recentOthers = recent.filter((code) => code !== primary && supported.includes(code));
+  return [
+    { code: primary, hint: "Primary" },
+    ...recentOthers.map((code) => ({ code, hint: "Recently used" as const })),
+    ...supported.filter((code) => code !== primary && !recentOthers.includes(code)).map((code) => ({ code })),
+  ];
+}

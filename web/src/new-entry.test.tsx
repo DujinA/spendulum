@@ -69,7 +69,7 @@ describe("keypad screen", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Entries" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/entries");
     expect(api.creates.map((c) => c.body)).toEqual([
-      { kind: "expense", amount: 178080, categoryId: groceries.id, entryDate: "2026-03-02", note: "" },
+      { kind: "expense", amount: 178080, currency: "RSD", categoryId: groceries.id, entryDate: "2026-03-02", note: "" },
     ]);
 
     const days = await screen.findAllByRole("region");
@@ -264,7 +264,7 @@ describe("keypad screen", () => {
 
     await screen.findByRole("heading", { level: 1, name: "Entries" });
     expect(fake.creates.map((c) => c.body)).toEqual([
-      { kind: "expense", amount: -178080, categoryId: groceries.id, entryDate: "2026-03-02", note: "" },
+      { kind: "expense", amount: -178080, currency: "RSD", categoryId: groceries.id, entryDate: "2026-03-02", note: "" },
     ]);
   });
 
@@ -361,7 +361,7 @@ describe("Save + another", () => {
 
     expect(await screen.findByText("Saved −25.00 din")).toBeInTheDocument();
     expect(fake.creates.map((c) => c.body)).toEqual([
-      { kind: "expense", amount: -2500, categoryId: eatingOut.id, entryDate: "2026-03-01", note: "returned", vendorName: "Maxi" },
+      { kind: "expense", amount: -2500, currency: "RSD", categoryId: eatingOut.id, entryDate: "2026-03-01", note: "returned", vendorName: "Maxi" },
     ]);
     expect(router.state.location.pathname).toBe("/new");
     expect(screen.getByRole("radio", { name: "Expense" })).toBeChecked();
@@ -450,21 +450,6 @@ describe("Repeat", () => {
     expect(tile("Category")).toHaveTextContent("Salary");
     expect(tile("Source")).toHaveTextContent("Optional");
     expect(screen.queryByRole("button", { name: "Refund" })).not.toBeInTheDocument();
-  });
-
-  it("leaves the amount empty when the row is in another currency than the primary one, which the keypad records", async () => {
-    fakeSessionApi({ loggedIn: true });
-    fakeEntriesApi({
-      entries: [fakeEntry({ entryDate: "2026-02-01", amount: 1250, currency: "EUR", categoryId: eatingOut.id, categoryName: eatingOut.name })],
-    });
-    renderApp("/entries");
-
-    await userEvent.click(await screen.findByRole("button", { name: "Actions for Eating out" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Repeat" }));
-
-    expect(await screen.findByRole("group", { name: "Keypad" })).toBeInTheDocument();
-    expect(amount()).toHaveTextContent(/^0\s*din$/);
-    expect(tile("Category")).toHaveTextContent("Eating out");
   });
 
   it("fills the keypad from the entry as it is now when the same row is repeated again after it changed", async () => {

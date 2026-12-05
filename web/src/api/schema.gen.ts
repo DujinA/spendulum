@@ -276,14 +276,19 @@ export interface paths {
          *
          *     Search and filters narrow the list to the entries that match all of
          *     them; an absent one matches every entry.
+         *
+         *     With `displayCurrency`, each entry also has its amount converted into
+         *     that currency at the rate of its own entry date, as `converted`.
          */
         get: operations["listEntries"];
         put?: never;
         /**
          * Record an expense or an income
-         * @description Records the entry in the user's primary currency. An income amount must
-         *     be more than 0 and an expense amount must not be 0; a negative expense
-         *     is a refund. The note is stored trimmed.
+         * @description Records the entry in `currency`, or in the user's primary currency when
+         *     it is absent. The currency must be one the rate provider supports, or
+         *     the primary currency; another answers 422. An income amount must be
+         *     more than 0 and an expense amount must not be 0; a negative expense is
+         *     a refund. The note is stored trimmed.
          *
          *     A `vendorName` with the same key as one of the user's vendors names that
          *     vendor and unarchives it; any other name creates a vendor together with
@@ -314,8 +319,35 @@ export interface paths {
          *     filters, and their amounts as typed summed per kind and currency.
          *     Refunds lower the expense total. A kind or currency without a
          *     matching entry has no total.
+         *
+         *     With `displayCurrency`, `displayTotals` also sums each kind in that
+         *     currency, each amount converted at the rate of its own entry date. A
+         *     kind is left out when it has no matching entry, or when one of its
+         *     amounts has no rate yet.
          */
         get: operations["getEntrySummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entries/currencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The currencies the user recorded entries in, most recent first
+         * @description Up to 5 currencies of the user's entries, deleted ones left out, the
+         *     one of the most recently recorded entry first. The primary currency is
+         *     listed too when an entry uses it.
+         */
+        get: operations["listRecentCurrencies"];
         put?: never;
         post?: never;
         delete?: never;
@@ -341,12 +373,13 @@ export interface paths {
         /**
          * Edit an entry
          * @description Replaces the amount, category, vendor, entry date and note of the
-         *     entry. The kind never changes, and the currency stays as recorded. The
-         *     rules for recording apply: an income amount must be more than 0, an
-         *     expense amount must not be 0, the category must be of the entry's kind,
-         *     the note is stored trimmed, and a `vendorName` names one of the user's
-         *     vendors or creates one. An absent or blank `vendorName` leaves the entry
-         *     without a vendor.
+         *     entry, and its currency when `currency` is sent. The kind never
+         *     changes. The rules for recording apply: an income amount must be more
+         *     than 0, an expense amount must not be 0, the category must be of the
+         *     entry's kind, the currency must be the entry's own, one the rate
+         *     provider supports or the primary currency, the note is stored trimmed,
+         *     and a `vendorName` names one of the user's vendors or creates one. An
+         *     absent or blank `vendorName` leaves the entry without a vendor.
          *
          *     An edit carries no `Idempotency-Key`: sending the same edit again
          *     changes nothing more. A deleted entry answers 404.
@@ -474,9 +507,11 @@ export interface components {
             kind: components["schemas"]["Kind"];
             /**
              * Format: int64
-             * @description In minor units of the primary currency; negative only for a refund.
+             * @description In minor units of `currency`; negative only for a refund.
              */
             amount: number;
+            /** @description The ISO 4217 code the amount is in; absent means the primary currency. */
+            currency?: string;
             /**
              * Format: uuid
              * @description A category of the same kind.
@@ -491,9 +526,11 @@ export interface components {
         EntryChange: {
             /**
              * Format: int64
-             * @description In minor units of the entry's currency; negative only for a refund.
+             * @description In minor units of `currency`, or of the entry's own currency when it is absent; negative only for a refund.
              */
             amount: number;
+            /** @description The ISO 4217 code the amount is in; absent keeps the entry's currency. */
+            currency?: string;
             /**
              * Format: uuid
              * @description A category of the entry's kind.
@@ -532,12 +569,53 @@ export interface components {
             note: string;
             /** Format: date-time */
             createdAt: string;
+            converted?: components["schemas"]["ConvertedAmount"];
+        };
+        /**
+         * @description The amount in the display currency, at the rate of the entry date.
+         *     Present only in a list with `displayCurrency`, and absent when that
+         *     date has no rate yet.
+         */
+        ConvertedAmount: {
+            /**
+             * Format: int64
+             * @description In minor units of `currency`, rounded half away from zero; the amount as typed when it is already in `currency`.
+             */
+            amount: number;
+            /** @description The display currency's ISO 4217 code. */
+            currency: string;
+            /** @description The entry date's rate is not published yet, so an earlier day's rate is used. */
+            provisional: boolean;
+            /**
+             * Format: date
+             * @description The date of the rate used; for a cross rate, the older of its two rates. Absent when the amount is already in `currency`.
+             */
+            rateDate?: string;
         };
         EntrySummary: {
             /** @description The number of matching entries. */
             count: number;
             /** @description Expense totals first, then income, each kind by currency code. */
             totals: components["schemas"]["EntryTotal"][];
+            /** @description Present only with `displayCurrency`; expense first, then income. */
+            displayTotals?: components["schemas"]["DisplayTotal"][];
+        };
+        DisplayTotal: {
+            kind: components["schemas"]["Kind"];
+            /**
+             * Format: int64
+             * @description The sum of the kind's matching amounts converted into `currency` at full precision, then rounded half away from zero to its minor units.
+             */
+            amount: number;
+            /** @description The display currency's ISO 4217 code. */
+            currency: string;
+            /** @description At least one amount uses an earlier day's rate because its entry date's rate is not published yet. */
+            provisional: boolean;
+            /**
+             * Format: date
+             * @description When provisional, the oldest rate date a provisional amount uses.
+             */
+            rateDate?: string;
         };
         EntryTotal: {
             kind: components["schemas"]["Kind"];
@@ -684,6 +762,11 @@ export interface components {
         };
     };
     parameters: {
+        /**
+         * @description The ISO 4217 code to convert amounts into: a currency the rate
+         *     provider supports, or the primary currency. Another answers 400.
+         */
+        DisplayCurrency: string;
         /**
          * @description Matches an entry whose vendor name, category name or note contains
          *     the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
@@ -1105,6 +1188,11 @@ export interface operations {
         parameters: {
             query?: {
                 /**
+                 * @description The ISO 4217 code to convert amounts into: a currency the rate
+                 *     provider supports, or the primary currency. Another answers 400.
+                 */
+                displayCurrency?: components["parameters"]["DisplayCurrency"];
+                /**
                  * @description Matches an entry whose vendor name, category name or note contains
                  *     the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
                  *     that is a number, with an optional "." before the decimals and commas
@@ -1184,6 +1272,11 @@ export interface operations {
         parameters: {
             query?: {
                 /**
+                 * @description The ISO 4217 code to convert amounts into: a currency the rate
+                 *     provider supports, or the primary currency. Another answers 400.
+                 */
+                displayCurrency?: components["parameters"]["DisplayCurrency"];
+                /**
                  * @description Matches an entry whose vendor name, category name or note contains
                  *     the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
                  *     that is a number, with an optional "." before the decimals and commas
@@ -1221,6 +1314,27 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listRecentCurrencies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The currency codes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
             401: components["responses"]["Unauthorized"];
         };
     };
