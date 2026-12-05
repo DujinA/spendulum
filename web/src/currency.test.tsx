@@ -306,6 +306,17 @@ describe("converted figures in the entry list", () => {
     expect(within(row("dinner")).getByTitle("uses rate from 1 Mar 2026")).toBeInTheDocument();
     expect(within(row("museum")).queryByTitle(/uses rate from/)).not.toBeInTheDocument();
   });
+
+  it("shows the rate date when the marker is tapped, without opening the entry", async () => {
+    const { app } = await openList();
+
+    await userEvent.click(within(row("dinner")).getByRole("button", { name: "uses rate from 1 Mar 2026" }));
+
+    const popover = await screen.findByRole("dialog");
+    expect(popover).toHaveTextContent("uses rate from 1 Mar 2026");
+    await userEvent.click(popover);
+    expect(app.router.state.location.pathname).toBe("/entries");
+  });
 });
 
 describe("summary line in the display currency", () => {
