@@ -75,6 +75,23 @@ type CategoryOrder struct {
 	Kind Kind                 `json:"kind"`
 }
 
+// ConvertedAmount The amount in the display currency, at the rate of the entry date.
+// Present only in a list with `displayCurrency`, and absent when that
+// date has no rate yet.
+type ConvertedAmount struct {
+	// Amount In minor units of `currency`, rounded half away from zero; the amount as typed when it is already in `currency`.
+	Amount int64 `json:"amount"`
+
+	// Currency The display currency's ISO 4217 code.
+	Currency string `json:"currency"`
+
+	// Provisional The entry date's rate is not published yet, so an earlier day's rate is used.
+	Provisional bool `json:"provisional"`
+
+	// RateDate The date of the rate used; for a cross rate, the older of its two rates. Absent when the amount is already in `currency`.
+	RateDate *openapi_types.Date `json:"rateDate,omitempty"`
+}
+
 // Credentials defines model for Credentials.
 type Credentials struct {
 	Email    string `json:"email"`
@@ -90,13 +107,34 @@ type Currency struct {
 	MinorUnits int `json:"minorUnits"`
 }
 
+// DisplayTotal defines model for DisplayTotal.
+type DisplayTotal struct {
+	// Amount The sum of the kind's matching amounts converted into `currency` at full precision, then rounded half away from zero to its minor units.
+	Amount int64 `json:"amount"`
+
+	// Currency The display currency's ISO 4217 code.
+	Currency string `json:"currency"`
+	Kind     Kind   `json:"kind"`
+
+	// Provisional At least one amount uses an earlier day's rate because its entry date's rate is not published yet.
+	Provisional bool `json:"provisional"`
+
+	// RateDate When provisional, the oldest rate date a provisional amount uses.
+	RateDate *openapi_types.Date `json:"rateDate,omitempty"`
+}
+
 // Entry defines model for Entry.
 type Entry struct {
 	// Amount In minor units of `currency`, as typed; negative for a refund.
 	Amount       int64              `json:"amount"`
 	CategoryId   openapi_types.UUID `json:"categoryId"`
 	CategoryName string             `json:"categoryName"`
-	CreatedAt    time.Time          `json:"createdAt"`
+
+	// Converted The amount in the display currency, at the rate of the entry date.
+	// Present only in a list with `displayCurrency`, and absent when that
+	// date has no rate yet.
+	Converted *ConvertedAmount `json:"converted,omitempty"`
+	CreatedAt time.Time        `json:"createdAt"`
 
 	// Currency ISO 4217 code.
 	Currency  string             `json:"currency"`
@@ -116,13 +154,16 @@ type Entry struct {
 
 // EntryChange defines model for EntryChange.
 type EntryChange struct {
-	// Amount In minor units of the entry's currency; negative only for a refund.
+	// Amount In minor units of `currency`, or of the entry's own currency when it is absent; negative only for a refund.
 	Amount int64 `json:"amount"`
 
 	// CategoryId A category of the entry's kind.
 	CategoryId openapi_types.UUID `json:"categoryId"`
-	EntryDate  openapi_types.Date `json:"entryDate"`
-	Note       *string            `json:"note,omitempty"`
+
+	// Currency The ISO 4217 code the amount is in; absent keeps the entry's currency.
+	Currency  *string            `json:"currency,omitempty"`
+	EntryDate openapi_types.Date `json:"entryDate"`
+	Note      *string            `json:"note,omitempty"`
 
 	// VendorName Who the expense was paid to or the income came from. Absent or blank means no vendor.
 	VendorName *string `json:"vendorName,omitempty"`
@@ -140,6 +181,9 @@ type EntryPage struct {
 type EntrySummary struct {
 	// Count The number of matching entries.
 	Count int `json:"count"`
+
+	// DisplayTotals Present only with `displayCurrency`; expense first, then income.
+	DisplayTotals *[]DisplayTotal `json:"displayTotals,omitempty"`
 
 	// Totals Expense totals first, then income, each kind by currency code.
 	Totals []EntryTotal `json:"totals"`
@@ -178,14 +222,17 @@ type NewCategory struct {
 
 // NewEntry defines model for NewEntry.
 type NewEntry struct {
-	// Amount In minor units of the primary currency; negative only for a refund.
+	// Amount In minor units of `currency`; negative only for a refund.
 	Amount int64 `json:"amount"`
 
 	// CategoryId A category of the same kind.
 	CategoryId openapi_types.UUID `json:"categoryId"`
-	EntryDate  openapi_types.Date `json:"entryDate"`
-	Kind       Kind               `json:"kind"`
-	Note       *string            `json:"note,omitempty"`
+
+	// Currency The ISO 4217 code the amount is in; absent means the primary currency.
+	Currency  *string            `json:"currency,omitempty"`
+	EntryDate openapi_types.Date `json:"entryDate"`
+	Kind      Kind               `json:"kind"`
+	Note      *string            `json:"note,omitempty"`
 
 	// VendorName Who the expense was paid to or the income came from. Absent or blank means no vendor.
 	VendorName *string `json:"vendorName,omitempty"`
@@ -289,6 +336,9 @@ type VendorNameTaken struct {
 	Vendor Vendor  `json:"vendor"`
 }
 
+// DisplayCurrency defines model for DisplayCurrency.
+type DisplayCurrency = string
+
 // EntryCategories defines model for EntryCategories.
 type EntryCategories = []openapi_types.UUID
 
@@ -345,6 +395,10 @@ type CreateCategoryParams struct {
 
 // ListEntriesParams defines parameters for ListEntries.
 type ListEntriesParams struct {
+	// DisplayCurrency The ISO 4217 code to convert amounts into: a currency the rate
+	// provider supports, or the primary currency. Another answers 400.
+	DisplayCurrency *DisplayCurrency `form:"displayCurrency,omitempty" json:"displayCurrency,omitempty"`
+
 	// Q Matches an entry whose vendor name, category name or note contains
 	// the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
 	// that is a number, with an optional "." before the decimals and commas
@@ -386,6 +440,10 @@ type CreateEntryParams struct {
 
 // GetEntrySummaryParams defines parameters for GetEntrySummary.
 type GetEntrySummaryParams struct {
+	// DisplayCurrency The ISO 4217 code to convert amounts into: a currency the rate
+	// provider supports, or the primary currency. Another answers 400.
+	DisplayCurrency *DisplayCurrency `form:"displayCurrency,omitempty" json:"displayCurrency,omitempty"`
+
 	// Q Matches an entry whose vendor name, category name or note contains
 	// the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
 	// that is a number, with an optional "." before the decimals and commas
@@ -475,6 +533,9 @@ type ServerInterface interface {
 	// CreateEntry Record an expense or an income
 	// (POST /api/entries)
 	CreateEntry(w http.ResponseWriter, r *http.Request, params CreateEntryParams)
+	// ListRecentCurrencies The currencies the user recorded entries in, most recent first
+	// (GET /api/entries/currencies)
+	ListRecentCurrencies(w http.ResponseWriter, r *http.Request)
 	// GetEntrySummary Count and total the entries a search and filters match
 	// (GET /api/entries/summary)
 	GetEntrySummary(w http.ResponseWriter, r *http.Request, params GetEntrySummaryParams)
@@ -698,6 +759,19 @@ func (siw *ServerInterfaceWrapper) ListEntries(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListEntriesParams
 
+	// ------------- Optional query parameter "displayCurrency" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "displayCurrency", r.URL.Query(), &params.DisplayCurrency, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "displayCurrency"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "displayCurrency", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "q" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -871,6 +945,20 @@ func (siw *ServerInterfaceWrapper) CreateEntry(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecentCurrencies operation middleware
+func (siw *ServerInterfaceWrapper) ListRecentCurrencies(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecentCurrencies(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEntrySummary operation middleware
 func (siw *ServerInterfaceWrapper) GetEntrySummary(w http.ResponseWriter, r *http.Request) {
 
@@ -879,6 +967,19 @@ func (siw *ServerInterfaceWrapper) GetEntrySummary(w http.ResponseWriter, r *htt
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetEntrySummaryParams
+
+	// ------------- Optional query parameter "displayCurrency" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "displayCurrency", r.URL.Query(), &params.DisplayCurrency, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "displayCurrency"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "displayCurrency", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "q" -------------
 
@@ -1444,6 +1545,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries", wrapper.ListEntries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/entries", wrapper.CreateEntry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries/summary", wrapper.GetEntrySummary)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries/currencies", wrapper.ListRecentCurrencies)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/entries/{id}", wrapper.DeleteEntry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries/{id}", wrapper.GetEntry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/entries/{id}", wrapper.UpdateEntry)
@@ -2076,6 +2178,43 @@ func (response CreateEntry422ApplicationProblemPlusJSONResponse) VisitCreateEntr
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecentCurrenciesRequestObject struct {
+}
+
+type ListRecentCurrenciesResponseObject interface {
+	VisitListRecentCurrenciesResponse(w http.ResponseWriter) error
+}
+
+type ListRecentCurrencies200JSONResponse []string
+
+func (response ListRecentCurrencies200JSONResponse) VisitListRecentCurrenciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecentCurrencies401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecentCurrencies401ApplicationProblemPlusJSONResponse) VisitListRecentCurrenciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3156,6 +3295,9 @@ type StrictServerInterface interface {
 	// CreateEntry Record an expense or an income
 	// (POST /api/entries)
 	CreateEntry(ctx context.Context, request CreateEntryRequestObject) (CreateEntryResponseObject, error)
+	// ListRecentCurrencies The currencies the user recorded entries in, most recent first
+	// (GET /api/entries/currencies)
+	ListRecentCurrencies(ctx context.Context, request ListRecentCurrenciesRequestObject) (ListRecentCurrenciesResponseObject, error)
 	// GetEntrySummary Count and total the entries a search and filters match
 	// (GET /api/entries/summary)
 	GetEntrySummary(ctx context.Context, request GetEntrySummaryRequestObject) (GetEntrySummaryResponseObject, error)
@@ -3470,6 +3612,30 @@ func (sh *strictHandler) CreateEntry(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateEntryResponseObject); ok {
 		if err := validResponse.VisitCreateEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRecentCurrencies operation middleware
+func (sh *strictHandler) ListRecentCurrencies(w http.ResponseWriter, r *http.Request) {
+	var request ListRecentCurrenciesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRecentCurrencies(ctx, request.(ListRecentCurrenciesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecentCurrencies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecentCurrenciesResponseObject); ok {
+		if err := validResponse.VisitListRecentCurrenciesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

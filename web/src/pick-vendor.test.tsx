@@ -316,7 +316,7 @@ describe("Vendor sheet", () => {
 });
 
 describe("prefill from the picked vendor", () => {
-  it("fills the category from the vendor's latest entry of the kind, marks it last time, and keeps the primary currency", async () => {
+  it("fills the category and currency from the vendor's latest entry of the kind, and marks the category last time", async () => {
     const fake = await openKeypad();
     await tapKeypad("5");
 
@@ -326,11 +326,11 @@ describe("prefill from the picked vendor", () => {
 
     expect(tile("Category")).toHaveTextContent("Eating out");
     expect(tile("Category")).toHaveTextContent("last time");
-    expect(screen.getByRole("status", { name: "Amount" })).toHaveTextContent(/^5\s*din$/);
+    expect(screen.getByRole("status", { name: "Amount" })).toHaveTextContent(/^5\s*EUR$/);
     await save();
 
     expect(fake.creates.map((c) => c.body)).toEqual([
-      { kind: "expense", amount: 500, categoryId: eatingOut.id, vendorName: "Kafeterija", entryDate: "2026-03-02", note: "" },
+      { kind: "expense", amount: 500, currency: "EUR", categoryId: eatingOut.id, vendorName: "Kafeterija", entryDate: "2026-03-02", note: "" },
     ]);
   });
 

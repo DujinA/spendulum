@@ -136,3 +136,27 @@ func assertRates(t *testing.T, got, want []fx.Rate) {
 		t.Errorf("rates = %v, want %v", got, want)
 	}
 }
+
+func TestRatesAreEveryStoredRateOfTheCurrenciesInTheRange(t *testing.T) {
+	repo := fx.NewPostgres(dbtest.Open(t).Queries())
+	saveCurrencies(t, repo, fx.Currency{Code: "JPY"}, fx.Currency{Code: "RSD"}, fx.Currency{Code: "USD"})
+	saveRates(t, repo,
+		rate(t, "RSD", "2026-01-02", "117.1"),
+		rate(t, "RSD", "2026-01-05", "117.5"),
+		rate(t, "USD", "2026-01-05", "1.04"),
+		rate(t, "JPY", "2026-01-05", "160"),
+		rate(t, "RSD", "2026-01-07", "117.25"),
+		rate(t, "RSD", "2026-01-08", "117.3"),
+	)
+
+	got, err := repo.Rates(t.Context(), []string{"RSD", "USD"}, day(t, "2026-01-05"), day(t, "2026-01-07"))
+	if err != nil {
+		t.Fatalf("Rates: %v", err)
+	}
+
+	assertRates(t, got, []fx.Rate{
+		rate(t, "RSD", "2026-01-05", "117.5"),
+		rate(t, "RSD", "2026-01-07", "117.25"),
+		rate(t, "USD", "2026-01-05", "1.04"),
+	})
+}

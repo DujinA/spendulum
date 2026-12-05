@@ -14,36 +14,44 @@ import {
   entriesQueryKey,
   entryQuery,
   settingsQuery,
+  invalidatePickerLists,
   updateEntry,
   type Category,
   type Entry,
   type EntryChange,
 } from "@/api/entries";
-import { vendorLabelFor, vendorsQueryKey } from "@/api/vendors";
+import { vendorLabelFor } from "@/api/vendors";
+import { CurrencyButton, CurrencySheet } from "@/components/currency-picker";
 import { EntrySheet } from "@/components/entry-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VendorPicker } from "@/components/vendor-picker";
 import { todayIn } from "@/lib/dates";
-import { currencyLabel, findCurrency, parseAmount, toTyped, type Currency } from "@/lib/money";
+import { findCurrency, parseAmount, toTyped, type Currency } from "@/lib/money";
 import { useBackToEntries } from "@/lib/navigation";
 import { useUndoToasts } from "@/lib/undo-toasts";
 import { cn } from "@/lib/utils";
 
-function entryForm(currency: Currency) {
-  const example = currency.minorUnits > 0 ? `1780.${"8".padEnd(currency.minorUnits, "0")}` : "1780";
-  return z.object({
-    amount: z
-      .string()
-      .refine((text) => parseAmount(text, currency) !== undefined, `Type an amount like ${example}.`)
-      .refine((text) => parseAmount(text, currency) !== 0, "The amount must not be 0."),
-    refund: z.boolean(),
-    vendorName: z.string(),
-    categoryId: z.string(),
-    entryDate: z.iso.date("Pick a date."),
-    note: z.string(),
-  });
+// The amount is read in the currency the form has now, which the user may change.
+function entryForm(currencies: Currency[]) {
+  return z
+    .object({
+      amount: z.string(),
+      currency: z.string(),
+      refund: z.boolean(),
+      vendorName: z.string(),
+      categoryId: z.string(),
+      entryDate: z.iso.date("Pick a date."),
+      note: z.string(),
+    })
+    .superRefine(({ amount, currency: code }, ctx) => {
+      const currency = findCurrency(currencies, code);
+      const example = currency.minorUnits > 0 ? `1780.${"8".padEnd(currency.minorUnits, "0")}` : "1780";
+      const parsed = parseAmount(amount, currency);
+      if (parsed === undefined) ctx.addIssue({ code: "custom", path: ["amount"], message: `Type an amount like ${example}.` });
+      else if (parsed === 0) ctx.addIssue({ code: "custom", path: ["amount"], message: "The amount must not be 0." });
+    });
 }
 
 type EntryForm = z.infer<ReturnType<typeof entryForm>>;
@@ -65,16 +73,16 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
   const { data: settings } = useSuspenseQuery(settingsQuery(api));
   const { data: categories } = useSuspenseQuery(categoriesQuery(api));
   const { data: currencies } = useSuspenseQuery(currenciesQuery(api));
-  const currency = findCurrency(currencies, entry.currency);
   const [today] = useState(() => todayIn(settings.timeZone));
-  const [vendorSheet, setVendorSheet] = useState(false);
+  const [sheet, setSheet] = useState<"vendor" | "currency">();
   const titleId = useId();
   const vendorLabel = vendorLabelFor(entry.kind);
 
   const { control, register, handleSubmit, setValue, formState } = useForm<EntryForm>({
-    resolver: zodResolver(entryForm(currency)),
+    resolver: zodResolver(entryForm(currencies)),
     defaultValues: {
-      amount: toTyped(entry.amount, currency),
+      amount: toTyped(entry.amount, findCurrency(currencies, entry.currency)),
+      currency: entry.currency,
       refund: entry.amount < 0,
       vendorName: entry.vendorName ?? "",
       categoryId: entry.categoryId,
@@ -83,9 +91,10 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
     },
   });
   const vendorName = useWatch({ control, name: "vendorName" });
+  const currencyCode = useWatch({ control, name: "currency" });
 
   async function showList() {
-    void queryClient.invalidateQueries({ queryKey: vendorsQueryKey });
+    void invalidatePickerLists(queryClient);
     await queryClient.resetQueries({ queryKey: entriesQueryKey });
     backToEntries();
   }
@@ -109,10 +118,11 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
   const busy = save.isPending || remove.isPending;
 
   const submit = handleSubmit((values) => {
-    const magnitude = parseAmount(values.amount, currency) ?? 0;
+    const magnitude = parseAmount(values.amount, findCurrency(currencies, values.currency)) ?? 0;
     const vendor = values.vendorName.trim();
     save.mutate({
       amount: values.refund && entry.kind === "expense" ? -magnitude : magnitude,
+      currency: values.currency,
       categoryId: values.categoryId,
       entryDate: values.entryDate,
       note: values.note.trim(),
@@ -122,7 +132,7 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
 
   function pickVendor(name: string) {
     setValue("vendorName", name, { shouldDirty: true });
-    setVendorSheet(false);
+    setSheet(undefined);
   }
 
   return (
@@ -147,7 +157,13 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
                 autoComplete="off"
                 className="h-11 text-base tabular-nums"
               />
-              <span className="text-muted-foreground shrink-0 font-medium">{currencyLabel(currency.code)}</span>
+              <CurrencyButton
+                code={currencyCode}
+                primaryCurrency={settings.primaryCurrency}
+                onClick={() => {
+                  setSheet("currency");
+                }}
+              />
             </div>
           )}
         </Field>
@@ -178,7 +194,7 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
         <button
           type="button"
           onClick={() => {
-            setVendorSheet(true);
+            setSheet("vendor");
           }}
           className="bg-muted flex min-h-14 min-w-0 flex-col items-start justify-center rounded-xl px-3 py-2 text-left"
         >
@@ -240,11 +256,24 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
         </Button>
       </form>
 
+      <CurrencySheet
+        title="Currency"
+        open={sheet === "currency"}
+        primaryCurrency={settings.primaryCurrency}
+        selected={currencyCode}
+        onPick={(code) => {
+          setValue("currency", code, { shouldDirty: true });
+          setSheet(undefined);
+        }}
+        onClose={() => {
+          setSheet(undefined);
+        }}
+      />
       <EntrySheet
         title={vendorLabel}
-        open={vendorSheet}
+        open={sheet === "vendor"}
         onClose={() => {
-          setVendorSheet(false);
+          setSheet(undefined);
         }}
       >
         <VendorPicker
@@ -252,7 +281,7 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
           label={vendorLabel}
           primaryCurrency={settings.primaryCurrency}
           initialName={vendorName}
-          open={vendorSheet}
+          open={sheet === "vendor"}
           onPick={(picked) => {
             pickVendor(picked.name);
           }}

@@ -17,6 +17,7 @@ import {
   entriesQuery,
   entryQuery,
   entrySummaryQuery,
+  prefetchRecentCurrencies,
   settingsQuery,
   type Entry,
 } from "@/api/entries";
@@ -24,6 +25,7 @@ import { sessionQuery } from "@/api/session";
 import { allVendorsQuery } from "@/api/vendors";
 import { AppShell } from "@/components/app-shell";
 import { todayIn } from "@/lib/dates";
+import { displayCurrencyOf } from "@/lib/display-currency";
 import { entryFilter, isFiltered, validateEntriesSearch, type EntriesSearch } from "@/lib/entry-search";
 import { CategoriesScreen } from "@/routes/categories";
 import { EditEntryScreen } from "@/routes/edit-entry";
@@ -80,8 +82,15 @@ const entriesRoute = createRoute({
   validateSearch: validateEntriesSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ context: { queryClient, api }, deps: search }) => {
-    const [settings] = await Promise.all([queryClient.query(settingsQuery(api)), queryClient.query(currenciesQuery(api))]);
-    const filter = entryFilter(search, todayIn(settings.timeZone));
+    const [settings, currencies] = await Promise.all([
+      queryClient.query(settingsQuery(api)),
+      queryClient.query(currenciesQuery(api)),
+    ]);
+    const filter = {
+      ...entryFilter(search, todayIn(settings.timeZone)),
+      displayCurrency: displayCurrencyOf(settings.primaryCurrency, currencies),
+    };
+    prefetchRecentCurrencies(queryClient, api);
     await Promise.all([
       queryClient.infiniteQuery(entriesQuery(api, filter)),
       isFiltered(search) ? queryClient.query(entrySummaryQuery(api, filter)) : undefined,
@@ -100,6 +109,7 @@ export const editEntryRoute = createRoute({
     // A form takes its values once, so it waits for the entry as it is now instead of showing the last one loaded.
     staleReloadMode: "blocking",
     handler: async ({ context: { queryClient, api }, params: { entryId } }) => {
+      prefetchRecentCurrencies(queryClient, api);
       try {
         await Promise.all([
           queryClient.query(settingsQuery(api)),
@@ -137,6 +147,7 @@ const newEntryRoute = createRoute({
     // The keypad takes a repeated entry's values once, so it waits for the entry as it is now.
     staleReloadMode: "blocking",
     handler: async ({ context: { queryClient, api }, deps: { repeat } }) => {
+      prefetchRecentCurrencies(queryClient, api);
       const [, , , source] = await Promise.all([
         queryClient.query(settingsQuery(api)),
         queryClient.query(currenciesQuery(api)),

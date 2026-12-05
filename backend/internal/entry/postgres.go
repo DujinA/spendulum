@@ -55,7 +55,7 @@ func (p *Postgres) Create(ctx context.Context, userID uuid.UUID, e Entry) error 
 
 func (p *Postgres) Update(ctx context.Context, userID uuid.UUID, e Entry) error {
 	n, err := p.q.UpdateEntry(ctx, gen.UpdateEntryParams{
-		Amount: e.Amount, CategoryID: e.CategoryID, VendorID: vendorRef(e.VendorID), EntryDate: e.EntryDate, Note: e.Note,
+		Amount: e.Amount, Currency: e.Currency, CategoryID: e.CategoryID, VendorID: vendorRef(e.VendorID), EntryDate: e.EntryDate, Note: e.Note,
 		UserID: userID, ID: e.ID,
 	})
 	if isCategoryViolation(err) {
@@ -155,22 +155,34 @@ func (p *Postgres) List(ctx context.Context, userID uuid.UUID, f Filter, after *
 	return out, nil
 }
 
-func (p *Postgres) Totals(ctx context.Context, userID uuid.UUID, f Filter) ([]Total, error) {
-	rows, err := p.q.EntryTotals(ctx, matching(userID, f))
+func (p *Postgres) DayTotals(ctx context.Context, userID uuid.UUID, f Filter) ([]DayTotal, error) {
+	rows, err := p.q.EntryDayTotals(ctx, matching(userID, f))
 	if err != nil {
 		return nil, fmt.Errorf("entry: select totals: %w", err)
 	}
 
-	out := make([]Total, len(rows))
+	out := make([]DayTotal, len(rows))
 	for i, r := range rows {
-		out[i] = Total{Kind: category.Kind(r.Kind), Currency: r.Currency, Count: int(r.EntryCount), Amount: r.Total}
+		out[i] = DayTotal{Kind: category.Kind(r.Kind), Currency: r.Currency, EntryDate: r.EntryDate, Count: int(r.EntryCount), Amount: r.Total}
 	}
 
 	return out, nil
 }
 
-func matching(userID uuid.UUID, f Filter) gen.EntryTotalsParams {
-	return gen.EntryTotalsParams{
+func (p *Postgres) RecentCurrencies(ctx context.Context, userID uuid.UUID, limit int) ([]string, error) {
+	codes, err := p.q.RecentEntryCurrencies(ctx, gen.RecentEntryCurrenciesParams{
+		UserID:  userID,
+		MaxRows: int32(limit), //nolint:gosec // the service asks for a handful
+	})
+	if err != nil {
+		return nil, fmt.Errorf("entry: select recent currencies: %w", err)
+	}
+
+	return codes, nil
+}
+
+func matching(userID uuid.UUID, f Filter) gen.EntryDayTotalsParams {
+	return gen.EntryDayTotalsParams{
 		UserID:      userID,
 		Kind:        nonEmpty(string(f.Kind)),
 		CategoryIds: f.CategoryIDs,

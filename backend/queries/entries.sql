@@ -10,7 +10,7 @@ JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
 WHERE e.user_id = $1 AND e.id = $2 AND e.deleted_at IS NULL;
 
--- An absent cursor or filter matches every entry. EntryTotals repeats this filter; change both together.
+-- An absent cursor or filter matches every entry. EntryDayTotals repeats this filter; change both together.
 -- name: Entries :many
 SELECT e.id, e.kind, e.amount, e.currency, e.category_id, c.name AS category_name, e.vendor_id, v.name AS vendor_name,
     e.entry_date, e.note, e.created_at
@@ -39,9 +39,9 @@ WHERE e.user_id = @user_id AND e.deleted_at IS NULL
 ORDER BY e.entry_date DESC, e.created_at DESC, e.id DESC
 LIMIT @max_rows;
 
--- The entries Entries lists for the same filter, counted and summed per kind and currency as typed.
--- name: EntryTotals :many
-SELECT e.kind, e.currency, count(*) AS entry_count, sum(e.amount)::bigint AS total
+-- The entries Entries lists for the same filter, counted and summed per kind, currency and entry date as typed.
+-- name: EntryDayTotals :many
+SELECT e.kind, e.currency, e.entry_date, count(*) AS entry_count, sum(e.amount)::bigint AS total
 FROM entries e
 JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
@@ -60,12 +60,19 @@ WHERE e.user_id = @user_id AND e.deleted_at IS NULL
         OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= sqlc.narg(number)::text::numeric
             AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
                 < sqlc.narg(number)::text::numeric + power(10::numeric, -scale(sqlc.narg(number)::text::numeric))))
-GROUP BY e.kind, e.currency
-ORDER BY e.kind, e.currency;
+GROUP BY e.kind, e.currency, e.entry_date
+ORDER BY e.kind, e.currency, e.entry_date;
+
+-- name: RecentEntryCurrencies :many
+SELECT currency FROM entries
+WHERE user_id = @user_id AND deleted_at IS NULL
+GROUP BY currency
+ORDER BY max(created_at) DESC, currency
+LIMIT @max_rows;
 
 -- name: UpdateEntry :execrows
 UPDATE entries
-SET amount = @amount, category_id = @category_id, vendor_id = @vendor_id, entry_date = @entry_date, note = @note
+SET amount = @amount, currency = @currency, category_id = @category_id, vendor_id = @vendor_id, entry_date = @entry_date, note = @note
 WHERE user_id = @user_id AND id = @id AND deleted_at IS NULL;
 
 -- name: ReplaceEntriesVendor :exec

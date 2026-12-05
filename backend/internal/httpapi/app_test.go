@@ -69,8 +69,11 @@ func newApp(t *testing.T, opts ...appOption) *app {
 			return entrySvc.ReplaceVendor(ctx, userID, from, to)
 		},
 	})
+	fxSvc := fx.NewService(fx.Deps{Repo: fx.NewPostgres(d.Queries())})
 	entryRepo := entry.NewPostgres(d.Queries())
-	entrySvc = entry.NewService(entry.Deps{Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Now: a.clock})
+	entrySvc = entry.NewService(entry.Deps{
+		Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Rates: fxSvc, Now: a.clock,
+	})
 
 	a.auth = auth.NewService(auth.Deps{
 		Repo:     auth.NewPostgres(d.Queries()),
@@ -90,7 +93,7 @@ func newApp(t *testing.T, opts ...appOption) *app {
 		Categories: category.NewHandler(categorySvc),
 		Vendors:    vendors.NewHandler(vendorSvc),
 		Entries:    entry.NewHandler(entrySvc, logger),
-		Currencies: fx.NewHandler(fx.NewService(fx.Deps{Repo: fx.NewPostgres(d.Queries())})),
+		Currencies: fx.NewHandler(fxSvc),
 	}
 	for _, o := range opts {
 		o(&deps)

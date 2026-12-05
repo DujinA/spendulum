@@ -59,6 +59,8 @@ type Kind = components["schemas"]["Kind"];
 type Vendor = components["schemas"]["Vendor"];
 type VendorMatches = components["schemas"]["VendorMatches"];
 type Currency = components["schemas"]["Currency"];
+type ConvertedAmount = components["schemas"]["ConvertedAmount"];
+type DisplayTotal = components["schemas"]["DisplayTotal"];
 
 export const testCurrencies: Currency[] = [
   { code: "EUR", minorUnits: 2 },
@@ -88,6 +90,32 @@ export interface FakeEntriesOptions {
   vendors?: Partial<Record<Kind, Vendor[]>>;
   // The server's near-matches for a typed name; the fake does not compute them.
   nearMatches?: Record<string, Vendor[]>;
+  // The currencies of the user's entries, most recently recorded first.
+  recentCurrencies?: string[];
+  // Units of each currency one euro buys on every date, through lastRateDate; later dates are provisional.
+  perEUR?: Record<string, number>;
+  lastRateDate?: string;
+}
+
+// Floats are fine in a fake: tests pick rates whose results are exact.
+function fakeConversion(
+  entry: Entry,
+  display: string,
+  perEUR: Record<string, number>,
+  lastRateDate: string,
+): ConvertedAmount | undefined {
+  if (entry.currency === display) return { amount: entry.amount, currency: display, provisional: false };
+  const from = perEUR[entry.currency];
+  const to = perEUR[display];
+  if (from === undefined || to === undefined) return undefined;
+  const units = (code: string) => testCurrencies.find((c) => c.code === code)?.minorUnits ?? 2;
+  const provisional = entry.entryDate > lastRateDate;
+  return {
+    amount: Math.round(((entry.amount * to) / from) * 10 ** (units(display) - units(entry.currency))),
+    currency: display,
+    provisional,
+    rateDate: provisional ? lastRateDate : entry.entryDate,
+  };
 }
 
 let nextVendorId = 1;
@@ -135,9 +163,13 @@ export function fakeEntriesApi({
   pageSize = 50,
   vendors = {},
   nearMatches = {},
+  recentCurrencies = [],
+  perEUR = { EUR: 1, RSD: 117.5, USD: 1.25, JPY: 160, KWD: 0.32 },
+  lastRateDate = "2026-03-01",
 }: FakeEntriesOptions = {}) {
   const state = {
     entries: [...entries],
+    recentCurrencies,
     creates: [] as CreateRequest[],
     updates: [] as UpdateRequest[],
     deletes: [] as string[],
@@ -244,7 +276,13 @@ export function fakeEntriesApi({
       state.listSearches.push(params);
       const start = Number(params.get("cursor") ?? "0");
       const all = sorted().filter((e) => matches(e, params));
-      const page: EntryPage = { entries: all.slice(start, start + pageSize) };
+      const display = params.get("displayCurrency");
+      const page: EntryPage = {
+        entries: all.slice(start, start + pageSize).map((e) => {
+          const converted = display ? fakeConversion(e, display, perEUR, lastRateDate) : undefined;
+          return converted ? { ...e, converted } : e;
+        }),
+      };
       if (start + pageSize < all.length) page.nextCursor = String(start + pageSize);
       return HttpResponse.json<EntryPage>(page);
     }),
@@ -265,7 +303,7 @@ export function fakeEntriesApi({
       const entry = fakeEntry({
         kind: body.kind,
         amount: body.amount,
-        currency: settings.primaryCurrency,
+        currency: body.currency ?? settings.primaryCurrency,
         categoryId: body.categoryId,
         categoryName: category?.name ?? "",
         entryDate: body.entryDate,
@@ -288,8 +326,25 @@ export function fakeEntriesApi({
         if (last?.kind === e.kind && last.currency === e.currency) last.amount += e.amount;
         else totals.push({ kind: e.kind, currency: e.currency, amount: e.amount });
       }
-      return HttpResponse.json<EntrySummary>({ count: matched.length, totals });
+      const display = params.get("displayCurrency");
+      if (!display) return HttpResponse.json<EntrySummary>({ count: matched.length, totals });
+      const displayTotals: DisplayTotal[] = [];
+      for (const kind of ["expense", "income"] as const) {
+        const converted = matched.filter((e) => e.kind === kind).map((e) => fakeConversion(e, display, perEUR, lastRateDate));
+        if (converted.length === 0 || converted.some((c) => c === undefined)) continue;
+        const parts = converted.filter((c) => c !== undefined);
+        const provisional = parts.filter((c) => c.provisional).map((c) => c.rateDate ?? "");
+        displayTotals.push({
+          kind,
+          amount: parts.reduce((sum, c) => sum + c.amount, 0),
+          currency: display,
+          provisional: provisional.length > 0,
+          ...(provisional.length > 0 && { rateDate: provisional.toSorted()[0] }),
+        });
+      }
+      return HttpResponse.json<EntrySummary>({ count: matched.length, totals, displayTotals });
     }),
+    http.get("*/api/entries/currencies", () => HttpResponse.json<string[]>(state.recentCurrencies)),
     http.get<{ id: string }>("*/api/entries/:id", ({ params }) => {
       const entry = live(params.id);
       return entry ? HttpResponse.json<Entry>(entry) : problem(404, "Not Found", "");
@@ -303,6 +358,7 @@ export function fakeEntriesApi({
       if (!category) return problem(422, "Unprocessable Content", "The category does not exist or is of the other kind.");
       Object.assign(entry, {
         amount: body.amount,
+        currency: body.currency ?? entry.currency,
         categoryId: category.id,
         categoryName: category.name,
         entryDate: body.entryDate,

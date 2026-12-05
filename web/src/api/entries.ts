@@ -36,6 +36,24 @@ export function currenciesQuery(api: ApiClient) {
   });
 }
 
+export const recentCurrenciesQueryKey = ["recentCurrencies"] as const;
+
+export function recentCurrenciesQuery(api: ApiClient) {
+  return queryOptions({
+    queryKey: recentCurrenciesQueryKey,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/entries/currencies");
+      if (!data) throw apiError(response, error);
+      return data;
+    },
+  });
+}
+
+// The currency picker reads recent currencies without suspending, so a failed prefetch only leaves them out.
+export function prefetchRecentCurrencies(queryClient: QueryClient, api: ApiClient) {
+  queryClient.query(recentCurrenciesQuery(api)).catch(() => undefined);
+}
+
 export function categoriesQuery(api: ApiClient) {
   return queryOptions({
     queryKey: ["categories"],
@@ -49,12 +67,16 @@ export function categoriesQuery(api: ApiClient) {
 
 export const entriesQueryKey = ["entries"] as const;
 
-// A change to an entry also changes its vendor's use count and latest category.
-export function invalidateEntries(queryClient: QueryClient) {
+// A change to an entry also changes what the vendor and currency pickers list first.
+export function invalidatePickerLists(queryClient: QueryClient) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: entriesQueryKey }),
     queryClient.invalidateQueries({ queryKey: vendorsQueryKey }),
+    queryClient.invalidateQueries({ queryKey: recentCurrenciesQueryKey }),
   ]);
+}
+
+export function invalidateEntries(queryClient: QueryClient) {
+  return Promise.all([queryClient.invalidateQueries({ queryKey: entriesQueryKey }), invalidatePickerLists(queryClient)]);
 }
 
 export function entriesQuery(api: ApiClient, filter: EntryFilter) {

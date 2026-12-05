@@ -37,6 +37,8 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  // The display currency is remembered on the device.
+  localStorage.clear();
   // Toasts live in the toaster's module state, and a new toaster shows every toast still active.
   toast.dismiss();
   server.resetHandlers();

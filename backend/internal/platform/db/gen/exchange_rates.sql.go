@@ -114,6 +114,45 @@ func (q *Queries) RateDates(ctx context.Context, arg RateDatesParams) ([]time.Ti
 	return items, nil
 }
 
+const rates = `-- name: Rates :many
+SELECT currency, rate_date, per_eur::text AS per_eur
+FROM exchange_rates
+WHERE currency = ANY(CAST($1::text[] AS bpchar[])) AND rate_date BETWEEN $2::date AND $3::date
+ORDER BY currency, rate_date
+`
+
+type RatesParams struct {
+	Currencies []string
+	FromDate   time.Time
+	ToDate     time.Time
+}
+
+type RatesRow struct {
+	Currency string
+	RateDate time.Time
+	PerEur   string
+}
+
+func (q *Queries) Rates(ctx context.Context, arg RatesParams) ([]RatesRow, error) {
+	rows, err := q.db.Query(ctx, rates, arg.Currencies, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RatesRow{}
+	for rows.Next() {
+		var i RatesRow
+		if err := rows.Scan(&i.Currency, &i.RateDate, &i.PerEur); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveCurrencies = `-- name: SaveCurrencies :exec
 INSERT INTO currencies (code, minor_units)
 SELECT unnest($1::text[]), unnest($2::smallint[])

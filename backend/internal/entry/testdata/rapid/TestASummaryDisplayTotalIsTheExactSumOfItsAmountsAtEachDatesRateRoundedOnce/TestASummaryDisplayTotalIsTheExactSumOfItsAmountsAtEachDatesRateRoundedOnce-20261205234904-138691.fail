@@ -1,0 +1,18 @@
+# 2026/12/05 23:49:04.093741 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw display: "EUR"
+# 2026/12/05 23:49:04.093753 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw amounts: []int64{1}
+# 2026/12/05 23:49:04.093766 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw currency 0: "JPY"
+# 2026/12/05 23:49:04.093768 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw day 0: 1
+# 
+v0.4.8#10651159275514925746
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x1
+0x0
+0x0
+0x1

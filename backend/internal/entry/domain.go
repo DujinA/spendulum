@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"math/big"
 	"regexp"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/DujinA/spendulum/backend/internal/category"
+	"github.com/DujinA/spendulum/backend/internal/fx"
 	"github.com/DujinA/spendulum/backend/internal/platform/namekey"
 )
 
@@ -31,6 +34,9 @@ const (
 	ErrKeyReused         RuleError = "This Idempotency-Key was already used for a different entry."
 	ErrKeyEntryDeleted   RuleError = "The entry this Idempotency-Key recorded was deleted."
 	ErrVendorNameBlank   RuleError = "A vendor name needs at least one letter or digit."
+	ErrUnknownCurrency   RuleError = "The currency is not one the exchange-rate provider supports."
+
+	ErrUnknownDisplayCurrency RuleError = "The display currency is not one the exchange-rate provider supports."
 )
 
 var ErrNotFound = errors.New("entry: not found")
@@ -47,12 +53,24 @@ type Entry struct {
 	EntryDate    time.Time
 	Note         string
 	CreatedAt    time.Time
+	// Converted is nil unless a list asked for a display currency and the entry date has a rate.
+	Converted *Converted
 }
 
-// NewEntry is what the user records; the currency is the user's primary currency, and an empty vendor name is no vendor.
+// Converted is an amount in the display currency, rounded for display only (#10).
+type Converted struct {
+	Amount   int64
+	Currency string
+	// RateDate is zero when nothing was converted, and on a total that is not provisional.
+	RateDate    time.Time
+	Provisional bool
+}
+
+// NewEntry is what the user records; an empty currency is the primary currency, and an empty vendor name is no vendor.
 type NewEntry struct {
 	Kind       category.Kind
 	Amount     int64
+	Currency   string
 	CategoryID uuid.UUID
 	VendorName string
 	EntryDate  time.Time
@@ -60,7 +78,7 @@ type NewEntry struct {
 }
 
 func (n NewEntry) normalized() (NewEntry, error) {
-	c, err := Change{Amount: n.Amount, CategoryID: n.CategoryID, VendorName: n.VendorName, EntryDate: n.EntryDate, Note: n.Note}.normalized(n.Kind)
+	c, err := Change{Amount: n.Amount, Currency: n.Currency, CategoryID: n.CategoryID, VendorName: n.VendorName, EntryDate: n.EntryDate, Note: n.Note}.normalized(n.Kind)
 	if err != nil {
 		return NewEntry{}, err
 	}
@@ -70,9 +88,10 @@ func (n NewEntry) normalized() (NewEntry, error) {
 	return n, nil
 }
 
-// Change is an edit of an entry: the kind never changes, it carries no currency, and an empty vendor name is no vendor.
+// Change is an edit of an entry: the kind never changes, an empty currency keeps the entry's own, and an empty vendor name is no vendor.
 type Change struct {
 	Amount     int64
+	Currency   string
 	CategoryID uuid.UUID
 	VendorName string
 	EntryDate  time.Time
@@ -119,6 +138,12 @@ func (n NewEntry) fingerprint() []byte {
 		h.Write([]byte{0})
 		h.Write([]byte(n.VendorName))
 		h.Write([]byte{0})
+	}
+
+	// Likewise only when the request names a currency.
+	if n.Currency != "" {
+		h.Write([]byte{1})
+		h.Write([]byte(n.Currency))
 	}
 
 	return h.Sum(nil)
@@ -172,9 +197,125 @@ type Total struct {
 	Amount   int64
 }
 
+// A DayTotal is per entry date because each date converts at its own rate.
+type DayTotal struct {
+	Kind      category.Kind
+	Currency  string
+	EntryDate time.Time
+	Count     int
+	Amount    int64
+}
+
+// A DisplayTotal sums one kind in the display currency; it is provisional when any of its amounts is.
+type DisplayTotal struct {
+	Converted
+
+	Kind category.Kind
+}
+
 type Summary struct {
-	Count  int
-	Totals []Total
+	Count         int
+	Totals        []Total
+	DisplayTotals []DisplayTotal
+}
+
+// typedTotals sums days, ordered by kind, currency and entry date, per kind and currency.
+func typedTotals(days []DayTotal) []Total {
+	out := []Total{}
+
+	for _, d := range days {
+		if n := len(out); n > 0 && out[n-1].Kind == d.Kind && out[n-1].Currency == d.Currency {
+			out[n-1].Count += d.Count
+			out[n-1].Amount += d.Amount
+
+			continue
+		}
+
+		out = append(out, Total{Kind: d.Kind, Currency: d.Currency, Count: d.Count, Amount: d.Amount})
+	}
+
+	return out
+}
+
+// displayTotals answers each kind's total in the display currency, expense first; a kind with an amount that does not convert has none.
+func displayTotals(book *fx.RateBook, days []DayTotal, display string) ([]DisplayTotal, error) {
+	out := []DisplayTotal{}
+
+	for _, kind := range []category.Kind{category.Expense, category.Income} {
+		total, ok, err := kindTotal(book, days, kind, display)
+		if err != nil {
+			return nil, err
+		}
+
+		if ok {
+			out = append(out, total)
+		}
+	}
+
+	return out, nil
+}
+
+// kindTotal adds the kind's amounts converted at full precision and rounds the sum once (#10).
+func kindTotal(book *fx.RateBook, days []DayTotal, kind category.Kind, display string) (DisplayTotal, bool, error) {
+	sum, found := new(big.Rat), false
+	total := DisplayTotal{Kind: kind, Currency: display}
+
+	for _, d := range days {
+		if d.Kind != kind {
+			continue
+		}
+
+		c, err := book.Convert(d.Amount, d.Currency, display, d.EntryDate)
+		if ok, err := convertible(err, "convert a total"); !ok {
+			return DisplayTotal{}, false, err
+		}
+
+		sum.Add(sum, c.Amount)
+		found = true
+
+		if c.Provisional && (!total.Provisional || c.RateDate.Before(total.RateDate)) {
+			total.Provisional, total.RateDate = true, c.RateDate
+		}
+	}
+
+	if !found {
+		return DisplayTotal{}, false, nil
+	}
+
+	amount, err := fx.Round(sum)
+	if ok, err := convertible(err, "round a total"); !ok {
+		return DisplayTotal{}, false, err
+	}
+
+	total.Amount = amount
+
+	return total, true, nil
+}
+
+func converted(book *fx.RateBook, e Entry, display string) (Converted, bool, error) {
+	c, err := book.Convert(e.Amount, e.Currency, display, e.EntryDate)
+	if ok, err := convertible(err, "convert"); !ok {
+		return Converted{}, false, err
+	}
+
+	amount, err := fx.Round(c.Amount)
+	if ok, err := convertible(err, "convert"); !ok {
+		return Converted{}, false, err
+	}
+
+	return Converted{Amount: amount, Currency: display, RateDate: c.RateDate, Provisional: c.Provisional}, true, nil
+}
+
+// convertible answers false without an error for an amount with no rate yet, or too large once converted, so it stays unconverted rather than failing the whole list.
+func convertible(err error, step string) (bool, error) {
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fx.ErrNoRate), errors.Is(err, fx.ErrUnknownCurrency), errors.Is(err, fx.ErrOutOfRange):
+		return false, nil
+	default:
+		return false, fmt.Errorf("entry: %s: %w", step, err)
+	}
 }
 
 // Cursor is the position after the last entry of a page, in list order.

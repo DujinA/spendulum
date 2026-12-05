@@ -307,3 +307,52 @@ func (f *fixture) storeRSDDaily(t *testing.T, from, to string) {
 		t.Fatalf("store RSD rates: %v", err)
 	}
 }
+
+func TestABookConvertsEveryAmountOfItsRangeAtItsOwnDatesRate(t *testing.T) {
+	f := newFixture()
+	if err := f.repo.SaveCurrencies(t.Context(), testCurrencies()); err != nil {
+		t.Fatalf("SaveCurrencies: %v", err)
+	}
+
+	if err := f.repo.SaveRates(t.Context(), []fx.Rate{
+		rate(t, "RSD", "2025-12-31", "116"),
+		rate(t, "RSD", "2026-01-02", "117"),
+		rate(t, "USD", "2026-01-02", "1.2"),
+		rate(t, "RSD", "2026-01-05", "117.5"),
+		rate(t, "USD", "2026-01-05", "1.25"),
+		rate(t, "RSD", "2026-01-09", "118"),
+	}); err != nil {
+		t.Fatalf("SaveRates: %v", err)
+	}
+
+	book, err := f.svc.Book(t.Context(), []string{"USD", "RSD"}, day(t, "2026-01-03"), day(t, "2026-01-12"))
+	if err != nil {
+		t.Fatalf("Book: %v", err)
+	}
+
+	for _, tc := range []struct {
+		on          string
+		want        *big.Rat
+		rateDate    string
+		provisional bool
+	}{
+		{"2026-01-03", big.NewRat(9750, 1), "2026-01-02", false},
+		{"2026-01-05", big.NewRat(9400, 1), "2026-01-05", false},
+		{"2026-01-09", big.NewRat(9440, 1), "2026-01-05", false},
+		{"2026-01-12", big.NewRat(9440, 1), "2026-01-05", true},
+	} {
+		got, err := book.Convert(100, "USD", "RSD", day(t, tc.on))
+		if err != nil {
+			t.Fatalf("Convert on %s: %v", tc.on, err)
+		}
+
+		if got.Amount.Cmp(tc.want) != 0 || !got.RateDate.Equal(day(t, tc.rateDate)) || got.Provisional != tc.provisional {
+			t.Errorf("1.00 USD in RSD on %s = %s, rate of %s, provisional %v; want %s, rate of %s, provisional %v",
+				tc.on, got.Amount.RatString(), got.RateDate.Format(time.DateOnly), got.Provisional, tc.want.RatString(), tc.rateDate, tc.provisional)
+		}
+	}
+
+	if !book.Supports("JPY") || book.Supports("XYZ") {
+		t.Errorf("Supports JPY = %v, XYZ = %v; want every stored currency and no other", book.Supports("JPY"), book.Supports("XYZ"))
+	}
+}

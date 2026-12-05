@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Repeat2, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronDown, Ellipsis, Repeat2, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 
@@ -19,7 +19,9 @@ import {
   type EntrySummary,
   type Kind,
 } from "@/api/entries";
+import { CurrencySheet } from "@/components/currency-picker";
 import { EntryFilters } from "@/components/entry-filters";
+import { ProvisionalMarker } from "@/components/provisional-marker";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -29,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { dayLabel, todayIn } from "@/lib/dates";
+import { useDisplayCurrency } from "@/lib/display-currency";
 import { entryFilter, filterCount, isFiltered, validateEntriesSearch, type EntriesSearch } from "@/lib/entry-search";
 import { findCurrency, formatMoney, type Currency } from "@/lib/money";
 import { useUndoToasts } from "@/lib/undo-toasts";
@@ -123,12 +126,14 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
   const { data: settings } = useSuspenseQuery(settingsQuery(api));
   const { data: currencies } = useSuspenseQuery(currenciesQuery(api));
   const today = todayIn(settings.timeZone);
-  const filter = entryFilter(search, today);
+  const { displayCurrency, switchTo, switching } = useDisplayCurrency(settings.primaryCurrency, currencies);
+  const filter: EntryFilter = { ...entryFilter(search, today), displayCurrency };
   const filtered = isFiltered(search);
   const entries = useSuspenseInfiniteQuery(entriesQuery(api, filter));
   const remove = useDeleteEntry(filter);
   const [openRowId, setOpenRowId] = useState<string>();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [showInOpen, setShowInOpen] = useState(false);
   // Clear remounts the search box, so text still waiting to be sent is dropped too.
   const [clears, setClears] = useState(0);
   const actions: RowActions = {
@@ -157,8 +162,19 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
 
   return (
     <section className="flex flex-col gap-4 md:max-w-2xl">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Entries</h1>
+      <header className="flex items-center gap-2">
+        <h1 className="mr-auto text-2xl font-semibold tracking-tight">Entries</h1>
+        <Button
+          variant="outline"
+          className="h-11 px-3"
+          aria-busy={switching}
+          onClick={() => {
+            setShowInOpen(true);
+          }}
+        >
+          Show in {displayCurrency}
+          <ChevronDown className="size-4" aria-hidden />
+        </Button>
         <Button
           variant="ghost"
           size="icon"
@@ -202,7 +218,7 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
         <SummaryLine
           filter={filter}
           kinds={summaryKinds(search)}
-          primaryCurrency={findCurrency(currencies, settings.primaryCurrency)}
+          displayCurrency={findCurrency(currencies, displayCurrency)}
           currencies={currencies}
           onClear={() => {
             setClears((n) => n + 1);
@@ -221,6 +237,7 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
           label={dayLabel(day.date, today)}
           entries={day.entries}
           currencies={currencies}
+          displayCurrency={displayCurrency}
           actions={actions}
         />
       ))}
@@ -238,6 +255,20 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
           Could not load more. Try again
         </Button>
       )}
+
+      <CurrencySheet
+        title="Show in"
+        open={showInOpen}
+        primaryCurrency={settings.primaryCurrency}
+        selected={displayCurrency}
+        onPick={(code) => {
+          switchTo(code);
+          setShowInOpen(false);
+        }}
+        onClose={() => {
+          setShowInOpen(false);
+        }}
+      />
 
       <EntryFilters
         open={filtersOpen}
@@ -316,14 +347,29 @@ function summaryKinds(search: EntriesSearch): Kind[] {
 
 const kindTotalLabels: Record<Kind, string> = { expense: "Expenses", income: "Income" };
 
-function summaryParts(summary: EntrySummary, kinds: Kind[], primaryCurrency: Currency, currencies: Currency[]) {
-  const parts = [`${String(summary.count)} ${summary.count === 1 ? "entry" : "entries"}`];
+interface SummaryPart {
+  text: string;
+  rateDate?: string | undefined;
+}
+
+// A kind with an amount that has no rate yet keeps its totals as typed.
+function summaryParts(summary: EntrySummary, kinds: Kind[], displayCurrency: Currency, currencies: Currency[]) {
+  const parts: SummaryPart[] = [{ text: `${String(summary.count)} ${summary.count === 1 ? "entry" : "entries"}` }];
   for (const kind of kinds) {
+    const label = kindTotalLabels[kind];
+    const converted = summary.displayTotals?.find((t) => t.kind === kind);
     const totals = summary.totals.filter((t) => t.kind === kind);
-    const amounts = totals.length
-      ? totals.map((t) => formatMoney(t.amount, findCurrency(currencies, t.currency))).join(" + ")
-      : formatMoney(0, primaryCurrency);
-    parts.push(`${kindTotalLabels[kind]} ${amounts}`);
+    if (converted) {
+      parts.push({
+        text: `${label} ${formatMoney(converted.amount, displayCurrency)}`,
+        rateDate: converted.provisional ? converted.rateDate : undefined,
+      });
+    } else if (totals.length) {
+      const amounts = totals.map((t) => formatMoney(t.amount, findCurrency(currencies, t.currency)));
+      parts.push({ text: `${label} ${amounts.join(" + ")}` });
+    } else {
+      parts.push({ text: `${label} ${formatMoney(0, displayCurrency)}` });
+    }
   }
   return parts;
 }
@@ -331,13 +377,13 @@ function summaryParts(summary: EntrySummary, kinds: Kind[], primaryCurrency: Cur
 function SummaryLine({
   filter,
   kinds,
-  primaryCurrency,
+  displayCurrency,
   currencies,
   onClear,
 }: {
   filter: EntryFilter;
   kinds: Kind[];
-  primaryCurrency: Currency;
+  displayCurrency: Currency;
   currencies: Currency[];
   onClear: () => void;
 }) {
@@ -346,10 +392,13 @@ function SummaryLine({
   return (
     <div className="-mt-1 flex items-center justify-between gap-2 border-b">
       <p role="status" className="text-muted-foreground min-w-0 text-sm tabular-nums">
-        {summaryParts(data, kinds, primaryCurrency, currencies).map((part, i) => (
-          <Fragment key={part}>
+        {summaryParts(data, kinds, displayCurrency, currencies).map((part, i) => (
+          <Fragment key={part.text}>
             {i > 0 && " · "}
-            <span className="whitespace-nowrap">{part}</span>
+            <span className="whitespace-nowrap">
+              {part.text}
+              {part.rateDate !== undefined && <ProvisionalMarker rateDate={part.rateDate} />}
+            </span>
           </Fragment>
         ))}
       </p>
@@ -364,11 +413,13 @@ function DaySection({
   label,
   entries,
   currencies,
+  displayCurrency,
   actions,
 }: {
   label: string;
   entries: Entry[];
   currencies: Currency[];
+  displayCurrency: string;
   actions: RowActions;
 }) {
   const id = useId();
@@ -379,7 +430,13 @@ function DaySection({
       </h2>
       <ul>
         {entries.map((entry) => (
-          <EntryRow key={entry.id} entry={entry} currency={findCurrency(currencies, entry.currency)} actions={actions} />
+          <EntryRow
+            key={entry.id}
+            entry={entry}
+            currency={findCurrency(currencies, entry.currency)}
+            displayCurrency={findCurrency(currencies, displayCurrency)}
+            actions={actions}
+          />
         ))}
       </ul>
     </section>
@@ -444,8 +501,19 @@ function useSwipe(open: boolean, onOpenChange: (open: boolean) => void) {
   };
 }
 
-function EntryRow({ entry, currency, actions }: { entry: Entry; currency: Currency; actions: RowActions }) {
+function EntryRow({
+  entry,
+  currency,
+  displayCurrency,
+  actions,
+}: {
+  entry: Entry;
+  currency: Currency;
+  displayCurrency: Currency;
+  actions: RowActions;
+}) {
   const isRefund = entry.amount < 0;
+  const converted = entry.currency === displayCurrency.code ? undefined : entry.converted;
   const title = entry.vendorName ?? entry.categoryName;
   const details = [entry.vendorName ? entry.categoryName : "", entry.note].filter((part) => part !== "").join(" · ");
   const open = actions.openRowId === entry.id;
@@ -494,14 +562,16 @@ function EntryRow({ entry, currency, actions }: { entry: Entry; currency: Curren
               </p>
             )}
           </div>
-          <span
-            className={cn(
-              "shrink-0 font-semibold tabular-nums",
-              isRefund && "text-refund",
-              entry.kind === "income" && "text-income",
+          <span className="flex shrink-0 flex-col items-end tabular-nums">
+            <span className={cn("font-semibold", isRefund && "text-refund", entry.kind === "income" && "text-income")}>
+              {formatMoney(entry.amount, currency)}
+            </span>
+            {converted && (
+              <span className="text-muted-foreground text-sm">
+                {formatMoney(converted.amount, displayCurrency)}
+                {converted.provisional && <ProvisionalMarker rateDate={converted.rateDate} />}
+              </span>
             )}
-          >
-            {formatMoney(entry.amount, currency)}
           </span>
         </Link>
         <DropdownMenu>

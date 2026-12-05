@@ -38,6 +38,7 @@ func (h Handler) CreateEntry(ctx context.Context, req gen.CreateEntryRequestObje
 	e, err := h.svc.Create(ctx, session.UserID, req.Params.IdempotencyKey, NewEntry{
 		Kind:       category.Kind(req.Body.Kind),
 		Amount:     req.Body.Amount,
+		Currency:   valueOf(req.Body.Currency),
 		CategoryID: req.Body.CategoryId,
 		VendorName: valueOf(req.Body.VendorName),
 		EntryDate:  req.Body.EntryDate.Time,
@@ -89,7 +90,7 @@ func (h Handler) ListEntries(ctx context.Context, req gen.ListEntriesRequestObje
 	p := req.Params
 	f := filterOf(gen.GetEntrySummaryParams{Q: p.Q, Kind: p.Kind, CategoryId: p.CategoryId, VendorId: p.VendorId, From: p.From, To: p.To, Refunds: p.Refunds})
 
-	page, err := h.svc.List(ctx, session.UserID, f, after, limit)
+	page, err := h.svc.List(ctx, session.UserID, f, valueOf(p.DisplayCurrency), after, limit)
 	if rule, ok := errors.AsType[RuleError](err); ok {
 		return listBadRequest(rule.Error()), nil
 	}
@@ -114,7 +115,7 @@ func (h Handler) ListEntries(ctx context.Context, req gen.ListEntriesRequestObje
 func (h Handler) GetEntrySummary(ctx context.Context, req gen.GetEntrySummaryRequestObject) (gen.GetEntrySummaryResponseObject, error) {
 	session, _ := auth.SessionFrom(ctx)
 
-	sum, err := h.svc.Summarize(ctx, session.UserID, filterOf(req.Params))
+	sum, err := h.svc.Summarize(ctx, session.UserID, filterOf(req.Params), valueOf(req.Params.DisplayCurrency))
 	if rule, ok := errors.AsType[RuleError](err); ok {
 		return gen.GetEntrySummary400ApplicationProblemPlusJSONResponse{
 			BadRequestApplicationProblemPlusJSONResponse: gen.BadRequestApplicationProblemPlusJSONResponse(problem.New(http.StatusBadRequest, rule.Error())),
@@ -130,7 +131,29 @@ func (h Handler) GetEntrySummary(ctx context.Context, req gen.GetEntrySummaryReq
 		out.Totals[i] = gen.EntryTotal{Kind: gen.Kind(t.Kind), Currency: t.Currency, Amount: t.Amount}
 	}
 
+	if req.Params.DisplayCurrency != nil {
+		totals := make([]gen.DisplayTotal, len(sum.DisplayTotals))
+		for i, t := range sum.DisplayTotals {
+			totals[i] = gen.DisplayTotal{
+				Kind: gen.Kind(t.Kind), Amount: t.Amount, Currency: t.Currency, Provisional: t.Provisional, RateDate: jsonDate(t.RateDate),
+			}
+		}
+
+		out.DisplayTotals = &totals
+	}
+
 	return out, nil
+}
+
+func (h Handler) ListRecentCurrencies(ctx context.Context, _ gen.ListRecentCurrenciesRequestObject) (gen.ListRecentCurrenciesResponseObject, error) {
+	session, _ := auth.SessionFrom(ctx)
+
+	codes, err := h.svc.RecentCurrencies(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+
+	return gen.ListRecentCurrencies200JSONResponse(codes), nil
 }
 
 func filterOf(p gen.GetEntrySummaryParams) Filter {
@@ -179,6 +202,7 @@ func (h Handler) UpdateEntry(ctx context.Context, req gen.UpdateEntryRequestObje
 
 	e, err := h.svc.Update(ctx, session.UserID, req.Id, Change{
 		Amount:     req.Body.Amount,
+		Currency:   valueOf(req.Body.Currency),
 		CategoryID: req.Body.CategoryId,
 		VendorName: valueOf(req.Body.VendorName),
 		EntryDate:  req.Body.EntryDate.Time,
@@ -262,7 +286,19 @@ func toJSON(e Entry) gen.Entry {
 		out.VendorId, out.VendorName = &e.VendorID, &e.VendorName
 	}
 
+	if c := e.Converted; c != nil {
+		out.Converted = &gen.ConvertedAmount{Amount: c.Amount, Currency: c.Currency, Provisional: c.Provisional, RateDate: jsonDate(c.RateDate)}
+	}
+
 	return out
+}
+
+func jsonDate(d time.Time) *openapi_types.Date {
+	if d.IsZero() {
+		return nil
+	}
+
+	return &openapi_types.Date{Time: d}
 }
 
 func valueOf(s *string) string {

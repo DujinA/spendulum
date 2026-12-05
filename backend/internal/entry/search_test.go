@@ -187,34 +187,40 @@ func TestFiltersCombineKindCategoriesVendorPeriodAndRefundsOnly(t *testing.T) {
 	}
 }
 
-func TestTotalsCountAndSumTheMatchingEntriesPerKindAndCurrency(t *testing.T) {
+func TestDayTotalsCountAndSumTheMatchingEntriesPerKindCurrencyAndEntryDate(t *testing.T) {
 	f := newFixture(t)
 	user := dbtest.NewUser(t, f.d.Queries())
 	groceries := f.category(t, user, category.Expense, "Groceries")
 	salary := f.category(t, user, category.Income, "Salary")
 	f.add(t, user, entry.Entry{CategoryID: groceries, Amount: 178080, Note: "kafe"})
 	f.add(t, user, entry.Entry{CategoryID: groceries, Amount: -19900, Note: "kafe refund"})
+	f.add(t, user, entry.Entry{CategoryID: groceries, Amount: 2500, Note: "kafe", EntryDate: day(t, "2026-03-01")})
 	f.add(t, user, entry.Entry{CategoryID: groceries, Amount: 1250, Currency: "EUR", Note: "kafe abroad"})
 	f.add(t, user, entry.Entry{Kind: category.Income, CategoryID: salary, Amount: 14500000, Note: "kafe bonus"})
 	f.add(t, user, entry.Entry{CategoryID: groceries, Amount: 5000, Note: "bread"})
 
-	got, err := f.repo.Totals(t.Context(), user, entry.Filter{Text: "kafe"})
+	got, err := f.repo.DayTotals(t.Context(), user, entry.Filter{Text: "kafe"})
 	if err != nil {
-		t.Fatalf("Totals: %v", err)
+		t.Fatalf("DayTotals: %v", err)
 	}
 
-	want := []entry.Total{
-		{Kind: category.Expense, Currency: "EUR", Count: 1, Amount: 1250},
-		{Kind: category.Expense, Currency: "RSD", Count: 2, Amount: 158180},
-		{Kind: category.Income, Currency: "RSD", Count: 1, Amount: 14500000},
+	want := []entry.DayTotal{
+		{Kind: category.Expense, Currency: "EUR", EntryDate: day(t, "2026-03-02"), Count: 1, Amount: 1250},
+		{Kind: category.Expense, Currency: "RSD", EntryDate: day(t, "2026-03-01"), Count: 1, Amount: 2500},
+		{Kind: category.Expense, Currency: "RSD", EntryDate: day(t, "2026-03-02"), Count: 2, Amount: 158180},
+		{Kind: category.Income, Currency: "RSD", EntryDate: day(t, "2026-03-02"), Count: 1, Amount: 14500000},
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("Totals = %+v, want %+v", got, want)
+	if !slices.EqualFunc(got, want, sameDayTotal) {
+		t.Errorf("DayTotals = %+v, want %+v", got, want)
 	}
 
-	if got, err := f.repo.Totals(t.Context(), user, entry.Filter{Kind: category.Income, RefundsOnly: true}); err != nil || len(got) != 0 {
-		t.Errorf("Totals of nothing = %+v, %v; want none", got, err)
+	if got, err := f.repo.DayTotals(t.Context(), user, entry.Filter{Kind: category.Income, RefundsOnly: true}); err != nil || len(got) != 0 {
+		t.Errorf("DayTotals of nothing = %+v, %v; want none", got, err)
 	}
+}
+
+func sameDayTotal(a, b entry.DayTotal) bool {
+	return a.Kind == b.Kind && a.Currency == b.Currency && a.EntryDate.Equal(b.EntryDate) && a.Count == b.Count && a.Amount == b.Amount
 }
 
 func TestADeletedEntryNeverMatchesASearchNorCountsInTheTotals(t *testing.T) {
@@ -231,9 +237,9 @@ func TestADeletedEntryNeverMatchesASearchNorCountsInTheTotals(t *testing.T) {
 	for _, text := range []string{"kafe", "kafic", "1780.80"} {
 		assertIDs(t, f.search(t, user, entry.Filter{Text: text}), []uuid.UUID{kept})
 
-		got, err := f.repo.Totals(t.Context(), user, entry.Filter{Text: text})
-		if want := (entry.Total{Kind: category.Expense, Currency: "RSD", Count: 1, Amount: 178080}); err != nil || len(got) != 1 || got[0] != want {
-			t.Errorf("Totals(%q) = %+v, %v; want only the kept entry %+v", text, got, err, want)
+		got, err := f.repo.DayTotals(t.Context(), user, entry.Filter{Text: text})
+		if want := (entry.DayTotal{Kind: category.Expense, Currency: "RSD", EntryDate: day(t, "2026-03-01"), Count: 1, Amount: 178080}); err != nil || len(got) != 1 || !sameDayTotal(got[0], want) {
+			t.Errorf("DayTotals(%q) = %+v, %v; want only the kept entry %+v", text, got, err, want)
 		}
 	}
 }
@@ -255,11 +261,39 @@ func TestOneUserNeverFindsNorTotalsAnotherUsersEntries(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assertIDs(t, f.search(t, b, filter), []uuid.UUID{})
 
-			if got, err := f.repo.Totals(t.Context(), b, filter); err != nil || len(got) != 0 {
-				t.Errorf("B's Totals = %+v, %v; want none of A's entries", got, err)
+			if got, err := f.repo.DayTotals(t.Context(), b, filter); err != nil || len(got) != 0 {
+				t.Errorf("B's DayTotals = %+v, %v; want none of A's entries", got, err)
 			}
 		})
 	}
 
 	assertIDs(t, f.search(t, b, entry.Filter{}), []uuid.UUID{bOwn})
+}
+
+func TestRecentCurrenciesAreTheUsersOwnLatestRecordedFirstWithoutDeletedEntries(t *testing.T) {
+	f := newFixture(t)
+	a, b := dbtest.NewUser(t, f.d.Queries()), dbtest.NewUser(t, f.d.Queries())
+	aCat := f.category(t, a, category.Expense, "Travel")
+	start := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
+
+	for i, currency := range []string{"USD", "RSD", "EUR", "USD", "HUF", "CHF", "GBP"} {
+		f.add(t, a, entry.Entry{CategoryID: aCat, Currency: currency, CreatedAt: start.Add(time.Duration(i) * time.Minute)})
+	}
+
+	// A deleted entry no longer counts as a use, though its date is the latest.
+	deleted := f.add(t, a, entry.Entry{CategoryID: aCat, Currency: "JPY", CreatedAt: start.Add(time.Hour), EntryDate: day(t, "2026-01-01")})
+	if err := f.repo.Delete(t.Context(), a, deleted, time.Now()); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	f.add(t, b, entry.Entry{CategoryID: f.category(t, b, category.Expense, "Travel"), Currency: "AUD", CreatedAt: start.Add(2 * time.Hour)})
+
+	got, err := f.repo.RecentCurrencies(t.Context(), a, 5)
+	if want := []string{"GBP", "CHF", "HUF", "USD", "EUR"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("A's RecentCurrencies = %v, %v; want %v", got, err, want)
+	}
+
+	if got, err := f.repo.RecentCurrencies(t.Context(), b, 5); err != nil || !slices.Equal(got, []string{"AUD"}) {
+		t.Errorf("B's RecentCurrencies = %v, %v; want only B's own AUD", got, err)
+	}
 }

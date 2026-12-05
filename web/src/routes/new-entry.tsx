@@ -10,13 +10,15 @@ import {
   createEntry,
   currenciesQuery,
   entriesQueryKey,
+  invalidatePickerLists,
   settingsQuery,
   type Category,
   type Entry,
   type Kind,
   type NewEntry,
 } from "@/api/entries";
-import { vendorLabelFor, vendorsQuery, vendorsQueryKey, type Vendor } from "@/api/vendors";
+import { vendorLabelFor, vendorsQuery, type Vendor } from "@/api/vendors";
+import { CurrencyButton, CurrencySheet } from "@/components/currency-picker";
 import { EntrySheet } from "@/components/entry-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +27,7 @@ import { addDays, dayLabel, todayIn } from "@/lib/dates";
 import {
   currencyLabel,
   findCurrency,
+  fitTyped,
   formatMoney,
   formatTyped,
   isAmountKey,
@@ -37,7 +40,7 @@ import { useUndoToasts } from "@/lib/undo-toasts";
 import { cn } from "@/lib/utils";
 import { newIdempotencyKey } from "@/lib/idempotency";
 
-type Sheet = "vendor" | "category" | "date" | "note";
+type Sheet = "vendor" | "category" | "date" | "note" | "currency";
 
 const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Backspace"] as const;
 
@@ -55,7 +58,7 @@ function isControl(target: EventTarget | null) {
 }
 
 
-// Repeat copies an entry into a new one dated today; its category counts as the user's pick.
+// Repeat copies an entry into a new one dated today; its category and currency count as the user's picks.
 export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -65,13 +68,15 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
   const { data: settings } = useSuspenseQuery(settingsQuery(api));
   const { data: categories } = useSuspenseQuery(categoriesQuery(api));
   const { data: currencies } = useSuspenseQuery(currenciesQuery(api));
-  const currency = findCurrency(currencies, settings.primaryCurrency);
 
   const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey());
   const [today] = useState(() => todayIn(settings.timeZone));
   const [kind, setKind] = useState<Kind>(repeat?.kind ?? "expense");
-  // The keypad records the primary currency (#36 adds a currency button), so another currency's amount is not copied.
-  const [typed, setTyped] = useState(repeat?.currency === currency.code ? toTyped(repeat.amount, currency) : "");
+  const [currencyCode, setCurrencyCode] = useState(repeat?.currency ?? settings.primaryCurrency);
+  // A vendor replaces the currency unless the user picked it; one Save + another kept counts as not picked.
+  const [currencyPicked, setCurrencyPicked] = useState(repeat !== undefined);
+  const currency = findCurrency(currencies, currencyCode);
+  const [typed, setTyped] = useState(repeat ? toTyped(repeat.amount, currency) : "");
   const [refund, setRefund] = useState(repeat ? repeat.amount < 0 : false);
   const [vendor, setVendor] = useState<{ name: string; isNew: boolean } | undefined>(
     repeat?.vendorName ? { name: repeat.vendorName, isNew: false } : undefined,
@@ -99,6 +104,7 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
       ? {
           kind,
           amount: refund ? -magnitude : magnitude,
+          currency: currency.code,
           categoryId: category.id,
           entryDate,
           note: note.trim(),
@@ -112,7 +118,7 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
     mutationFn: ({ body }: { body: NewEntry; another: boolean }) => createEntry(api, idempotencyKey, body),
     onSuccess: async (entry, { another }) => {
       undoToasts.saved(entry.id, `Saved ${formatMoney(entry.amount, findCurrency(currencies, entry.currency))}`);
-      void queryClient.invalidateQueries({ queryKey: vendorsQueryKey });
+      void invalidatePickerLists(queryClient);
       if (another) startAnother();
       await queryClient.resetQueries({ queryKey: entriesQueryKey });
       if (!another) await navigate({ to: "/entries", replace: true });
@@ -123,9 +129,10 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
     if (draft && !save.isPending) save.mutate({ body: draft, another });
   }
 
-  // The next entry keeps the kind and the date, and is a new request with its own key.
+  // The next entry keeps the kind, the date and the currency, and is a new request with its own key.
   function startAnother() {
     setIdempotencyKey(newIdempotencyKey());
+    setCurrencyPicked(false);
     setTyped("");
     setRefund(false);
     setVendor(undefined);
@@ -146,9 +153,15 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
     setCategoryFrom((from) => (from === "vendor" ? undefined : from));
   }
 
+  function switchCurrency(code: string) {
+    setCurrencyCode(code);
+    setTyped((t) => fitTyped(t, findCurrency(currencies, code)));
+  }
+
   function pickVendor(picked: Vendor) {
     const { latest } = picked;
     setVendor({ name: picked.name, isNew: false });
+    if (latest && !currencyPicked) switchCurrency(latest.currency);
     if (categoryFrom === "user") return;
     if (latest && kindCategories.some((c) => c.id === latest.categoryId)) {
       setCategoryId(latest.categoryId);
@@ -201,21 +214,28 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
       </header>
 
       <div className="flex flex-1 flex-col items-center justify-center gap-3 py-2">
-        <output
-          aria-label="Amount"
-          className={cn(
-            "flex items-baseline gap-2 text-5xl font-light tracking-tight tabular-nums",
-            !typed && "text-muted-foreground",
-            refund && "text-refund",
-            kind === "income" && "text-income",
-          )}
-        >
-          <span>
+        <div className="flex max-w-full items-center gap-2">
+          <output
+            aria-label="Amount"
+            className={cn(
+              "min-w-0 truncate text-5xl font-light tracking-tight tabular-nums",
+              !typed && "text-muted-foreground",
+              refund && "text-refund",
+              kind === "income" && "text-income",
+            )}
+          >
             {refund && "−"}
             {formatTyped(typed)}
-          </span>
-          <span className="text-muted-foreground text-xl font-medium">{currencyLabel(currency.code)}</span>
-        </output>
+            <span className="sr-only"> {currencyLabel(currency.code)}</span>
+          </output>
+          <CurrencyButton
+            code={currency.code}
+            primaryCurrency={settings.primaryCurrency}
+            onClick={() => {
+              setSheet("currency");
+            }}
+          />
+        </div>
         {kind === "expense" && (
           <button
             type="button"
@@ -285,6 +305,20 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
         </Button>
       </div>
 
+      <CurrencySheet
+        title="Currency"
+        open={sheet === "currency"}
+        primaryCurrency={settings.primaryCurrency}
+        selected={currency.code}
+        onPick={(code) => {
+          switchCurrency(code);
+          setCurrencyPicked(true);
+          setSheet(undefined);
+        }}
+        onClose={() => {
+          setSheet(undefined);
+        }}
+      />
       <EntrySheet title={vendorLabel} open={sheet === "vendor"} onClose={() => { setSheet(undefined); }}>
         <VendorPicker
           kind={kind}

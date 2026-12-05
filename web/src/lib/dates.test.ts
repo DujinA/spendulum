@@ -1,4 +1,4 @@
-import { addDays, dayLabel, todayIn } from "@/lib/dates";
+import { addDays, dayLabel, longDate, todayIn } from "@/lib/dates";
 
 describe("todayIn", () => {
   it("takes the date in the given time zone, not the device's", () => {
@@ -28,5 +28,14 @@ describe("dayLabel", () => {
     ["2025-12-24", "Wed 24 Dec 2025"],
   ])("labels %s as %s when today is 2026-03-02", (date, want) => {
     expect(dayLabel(date, "2026-03-02")).toBe(want);
+  });
+});
+
+describe("longDate", () => {
+  it.each([
+    ["2026-03-01", "1 Mar 2026"],
+    ["2025-12-31", "31 Dec 2025"],
+  ])("writes %s as %s", (date, want) => {
+    expect(longDate(date)).toBe(want);
   });
 });
