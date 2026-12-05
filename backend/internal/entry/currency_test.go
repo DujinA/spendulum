@@ -3,12 +3,15 @@ package entry_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"math/big"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"pgregory.net/rapid"
 
 	"github.com/DujinA/spendulum/backend/internal/category"
 	"github.com/DujinA/spendulum/backend/internal/entry"
@@ -261,6 +264,60 @@ func TestSummaryTotalsEachKindInTheDisplayCurrencyAtEachAmountsOwnRateRoundedOnl
 	}
 }
 
+func TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce(t *testing.T) {
+	perEUR := map[string][]string{"EUR": {"1", "1"}, "JPY": {"160", "161.5"}, "RSD": {"117", "117.5"}, "USD": {"1.1", "1.25"}}
+	days := []string{"2026-03-02", "2026-03-03"}
+	minor := map[string]int{"EUR": 2, "JPY": 0, "RSD": 2, "USD": 2}
+	codes := slices.Sorted(maps.Keys(perEUR))
+
+	rates := &fakeRates{currencies: supported(), lastSynced: date(t, days[1])}
+	for _, code := range codes[1:] {
+		for i, day := range days {
+			rates.rates = append(rates.rates, fxRate(t, code, day, perEUR[code][i]))
+		}
+	}
+
+	rapid.Check(t, func(rt *rapid.T) {
+		display := rapid.SampledFrom(codes).Draw(rt, "display")
+		amounts := rapid.SliceOfN(rapid.Int64Range(-1e9, 1e9).Filter(func(n int64) bool { return n != 0 }), 1, 8).Draw(rt, "amounts")
+		repo, exact := newFakeRepo(), new(big.Rat)
+
+		for i, amount := range amounts {
+			code := rapid.SampledFrom(codes).Draw(rt, fmt.Sprintf("currency %d", i))
+			day := rapid.IntRange(0, len(days)-1).Draw(rt, fmt.Sprintf("day %d", i))
+			repo.add(entry.Entry{Kind: category.Expense, Amount: amount, Currency: code, EntryDate: date(t, days[day])})
+
+			to, _ := new(big.Rat).SetString(perEUR[display][day])
+			from, _ := new(big.Rat).SetString(perEUR[code][day])
+			x := new(big.Rat).Mul(new(big.Rat).SetInt64(amount), to.Quo(to, from))
+			exact.Add(exact, x.Mul(x, tenTo(minor[display]-minor[code])))
+		}
+
+		want, err := fx.Round(exact)
+		if err != nil {
+			rt.Fatalf("Round: %v", err)
+		}
+
+		got, err := newServiceWithRates(repo, &fakeVendors{}, rates).Summarize(t.Context(), uuid.Must(uuid.NewV7()), entry.Filter{}, display)
+		if err != nil {
+			rt.Fatalf("Summarize: %v", err)
+		}
+
+		if len(got.DisplayTotals) != 1 || got.DisplayTotals[0].Amount != want {
+			rt.Fatalf("display totals = %+v, want an expense total of %d %s", got.DisplayTotals, want, display)
+		}
+	})
+}
+
+func tenTo(n int) *big.Rat {
+	p := new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(max(n, -n))), nil))
+	if n < 0 {
+		return p.Inv(p)
+	}
+
+	return p
+}
+
 func TestASummaryTotalWithAProvisionalAmountIsProvisionalWithItsOldestRateDate(t *testing.T) {
 	rates := rsdRates(t)
 	rates.rates = append(rates.rates, fxRate(t, "RSD", "2026-03-04", "117.25"))
@@ -349,8 +406,8 @@ type fakeRates struct {
 	books      int
 }
 
-func (f *fakeRates) Currencies(context.Context) ([]fx.Currency, error) {
-	return f.currencies, nil
+func (f *fakeRates) Supports(_ context.Context, code string) (bool, error) {
+	return slices.ContainsFunc(f.currencies, func(c fx.Currency) bool { return c.Code == code }), nil
 }
 
 func (f *fakeRates) Book(_ context.Context, currencies []string, from, to time.Time) (*fx.RateBook, error) {

@@ -141,7 +141,6 @@ func (a *app) convertedEntries(t *testing.T, o owner, display string) map[string
 	return out
 }
 
-//go:fix inline
 func TestListingInADisplayCurrencyGivesEachEntryItsConvertedAmountProvisionalFlagAndRateDate(t *testing.T) {
 	a := newApp(t)
 	a.storeRates(t, "RSD 2026-02-26 117", "RSD 2026-02-27 117.5", "USD 2026-02-27 1.25")

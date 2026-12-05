@@ -10,7 +10,6 @@ export type EntryChange = components["schemas"]["EntryChange"];
 export type Kind = components["schemas"]["Kind"];
 export type Category = components["schemas"]["Category"];
 export type EntrySummary = components["schemas"]["EntrySummary"];
-export type ConvertedAmount = components["schemas"]["ConvertedAmount"];
 export type EntryFilter = NonNullable<operations["getEntrySummary"]["parameters"]["query"]>;
 
 export function settingsQuery(api: ApiClient) {
@@ -50,6 +49,11 @@ export function recentCurrenciesQuery(api: ApiClient) {
   });
 }
 
+// The currency picker reads recent currencies without suspending, so a failed prefetch only leaves them out.
+export function prefetchRecentCurrencies(queryClient: QueryClient, api: ApiClient) {
+  queryClient.query(recentCurrenciesQuery(api)).catch(() => undefined);
+}
+
 export function categoriesQuery(api: ApiClient) {
   return queryOptions({
     queryKey: ["categories"],
@@ -63,8 +67,8 @@ export function categoriesQuery(api: ApiClient) {
 
 export const entriesQueryKey = ["entries"] as const;
 
-// A change to an entry also changes its vendor's use count, latest category and currency, and the recently used currencies.
-export function invalidateEntryUses(queryClient: QueryClient) {
+// A change to an entry also changes what the vendor and currency pickers list first.
+export function invalidatePickerLists(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: vendorsQueryKey }),
     queryClient.invalidateQueries({ queryKey: recentCurrenciesQueryKey }),
@@ -72,7 +76,7 @@ export function invalidateEntryUses(queryClient: QueryClient) {
 }
 
 export function invalidateEntries(queryClient: QueryClient) {
-  return Promise.all([queryClient.invalidateQueries({ queryKey: entriesQueryKey }), invalidateEntryUses(queryClient)]);
+  return Promise.all([queryClient.invalidateQueries({ queryKey: entriesQueryKey }), invalidatePickerLists(queryClient)]);
 }
 
 export function entriesQuery(api: ApiClient, filter: EntryFilter) {

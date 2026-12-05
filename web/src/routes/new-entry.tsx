@@ -10,7 +10,7 @@ import {
   createEntry,
   currenciesQuery,
   entriesQueryKey,
-  invalidateEntryUses,
+  invalidatePickerLists,
   settingsQuery,
   type Category,
   type Entry,
@@ -73,8 +73,8 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
   const [today] = useState(() => todayIn(settings.timeZone));
   const [kind, setKind] = useState<Kind>(repeat?.kind ?? "expense");
   const [currencyCode, setCurrencyCode] = useState(repeat?.currency ?? settings.primaryCurrency);
-  // A currency the user picked is never replaced; the primary one, or one Save + another kept, is a vendor's to replace.
-  const [currencyFrom, setCurrencyFrom] = useState<"user" | "default">(repeat ? "user" : "default");
+  // A vendor replaces the currency unless the user picked it; one Save + another kept counts as not picked.
+  const [currencyPicked, setCurrencyPicked] = useState(repeat !== undefined);
   const currency = findCurrency(currencies, currencyCode);
   const [typed, setTyped] = useState(repeat ? toTyped(repeat.amount, currency) : "");
   const [refund, setRefund] = useState(repeat ? repeat.amount < 0 : false);
@@ -118,7 +118,7 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
     mutationFn: ({ body }: { body: NewEntry; another: boolean }) => createEntry(api, idempotencyKey, body),
     onSuccess: async (entry, { another }) => {
       undoToasts.saved(entry.id, `Saved ${formatMoney(entry.amount, findCurrency(currencies, entry.currency))}`);
-      void invalidateEntryUses(queryClient);
+      void invalidatePickerLists(queryClient);
       if (another) startAnother();
       await queryClient.resetQueries({ queryKey: entriesQueryKey });
       if (!another) await navigate({ to: "/entries", replace: true });
@@ -132,7 +132,7 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
   // The next entry keeps the kind, the date and the currency, and is a new request with its own key.
   function startAnother() {
     setIdempotencyKey(newIdempotencyKey());
-    setCurrencyFrom("default");
+    setCurrencyPicked(false);
     setTyped("");
     setRefund(false);
     setVendor(undefined);
@@ -161,7 +161,7 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
   function pickVendor(picked: Vendor) {
     const { latest } = picked;
     setVendor({ name: picked.name, isNew: false });
-    if (latest && currencyFrom === "default") switchCurrency(latest.currency);
+    if (latest && !currencyPicked) switchCurrency(latest.currency);
     if (categoryFrom === "user") return;
     if (latest && kindCategories.some((c) => c.id === latest.categoryId)) {
       setCategoryId(latest.categoryId);
@@ -312,7 +312,7 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
         selected={currency.code}
         onPick={(code) => {
           switchCurrency(code);
-          setCurrencyFrom("user");
+          setCurrencyPicked(true);
           setSheet(undefined);
         }}
         onClose={() => {

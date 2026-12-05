@@ -17,7 +17,7 @@ import {
   entriesQuery,
   entryQuery,
   entrySummaryQuery,
-  recentCurrenciesQuery,
+  prefetchRecentCurrencies,
   settingsQuery,
   type Entry,
 } from "@/api/entries";
@@ -82,12 +82,15 @@ const entriesRoute = createRoute({
   validateSearch: validateEntriesSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ context: { queryClient, api }, deps: search }) => {
-    const [settings] = await Promise.all([queryClient.query(settingsQuery(api)), queryClient.query(currenciesQuery(api))]);
+    const [settings, currencies] = await Promise.all([
+      queryClient.query(settingsQuery(api)),
+      queryClient.query(currenciesQuery(api)),
+    ]);
     const filter = {
       ...entryFilter(search, todayIn(settings.timeZone)),
-      displayCurrency: displayCurrencyOf(settings.primaryCurrency),
+      displayCurrency: displayCurrencyOf(settings.primaryCurrency, currencies),
     };
-    queryClient.query(recentCurrenciesQuery(api)).catch(() => undefined);
+    prefetchRecentCurrencies(queryClient, api);
     await Promise.all([
       queryClient.infiniteQuery(entriesQuery(api, filter)),
       isFiltered(search) ? queryClient.query(entrySummaryQuery(api, filter)) : undefined,
@@ -106,7 +109,7 @@ export const editEntryRoute = createRoute({
     // A form takes its values once, so it waits for the entry as it is now instead of showing the last one loaded.
     staleReloadMode: "blocking",
     handler: async ({ context: { queryClient, api }, params: { entryId } }) => {
-      queryClient.query(recentCurrenciesQuery(api)).catch(() => undefined);
+      prefetchRecentCurrencies(queryClient, api);
       try {
         await Promise.all([
           queryClient.query(settingsQuery(api)),
@@ -144,7 +147,7 @@ const newEntryRoute = createRoute({
     // The keypad takes a repeated entry's values once, so it waits for the entry as it is now.
     staleReloadMode: "blocking",
     handler: async ({ context: { queryClient, api }, deps: { repeat } }) => {
-      queryClient.query(recentCurrenciesQuery(api)).catch(() => undefined);
+      prefetchRecentCurrencies(queryClient, api);
       const [, , , source] = await Promise.all([
         queryClient.query(settingsQuery(api)),
         queryClient.query(currenciesQuery(api)),

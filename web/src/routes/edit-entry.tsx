@@ -14,7 +14,7 @@ import {
   entriesQueryKey,
   entryQuery,
   settingsQuery,
-  invalidateEntryUses,
+  invalidatePickerLists,
   updateEntry,
   type Category,
   type Entry,
@@ -94,7 +94,7 @@ export function EditEntryScreen({ entryId }: { entryId: string }) {
   const currencyCode = useWatch({ control, name: "currency" });
 
   async function showList() {
-    void invalidateEntryUses(queryClient);
+    void invalidatePickerLists(queryClient);
     await queryClient.resetQueries({ queryKey: entriesQueryKey });
     backToEntries();
   }

@@ -11,12 +11,10 @@ import { cn } from "@/lib/utils";
 export function CurrencyButton({
   code,
   primaryCurrency,
-  className,
   onClick,
 }: {
   code: string;
   primaryCurrency: string;
-  className?: string;
   onClick: () => void;
 }) {
   return (
@@ -28,7 +26,6 @@ export function CurrencyButton({
         "text-muted-foreground flex h-11 shrink-0 items-center gap-1 rounded-full border px-3 text-base font-medium",
         "data-[other-currency=true]:border-primary data-[other-currency=true]:bg-primary/10",
         "data-[other-currency=true]:text-primary data-[other-currency=true]:font-semibold",
-        className,
       )}
     >
       <span className="sr-only">Currency </span>

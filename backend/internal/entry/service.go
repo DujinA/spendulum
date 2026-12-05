@@ -55,8 +55,8 @@ type Settings interface {
 }
 
 type Rates interface {
-	// Currencies lists the currencies the rate provider supports.
-	Currencies(ctx context.Context) ([]fx.Currency, error)
+	// Supports answers whether the rate provider supports the currency.
+	Supports(ctx context.Context, code string) (bool, error)
 	// Book holds the rates that convert amounts in these currencies dated from through to.
 	Book(ctx context.Context, currencies []string, from, to time.Time) (*fx.RateBook, error)
 }
@@ -97,7 +97,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, key string, n Ne
 		return Entry{}, fmt.Errorf("entry: read settings: %w", err)
 	}
 
-	if n.Currency, err = s.otherCurrency(ctx, n.Currency, st.PrimaryCurrency); err != nil {
+	if n.Currency, err = s.nonPrimaryCurrency(ctx, n.Currency, st.PrimaryCurrency); err != nil {
 		return Entry{}, err
 	}
 
@@ -244,8 +244,7 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Entry, error) 
 	return s.d.Repo.Get(ctx, userID, id) //nolint:wrapcheck // ErrNotFound must reach the caller as is
 }
 
-// List answers one page of the entries f matches in list order: newest entry date first, then newest created first.
-// With a display currency, each entry also has its amount converted at its own entry date's rate.
+// List answers one page of the entries f matches, newest entry date first, then newest created first.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter, display string, after *Cursor, limit int) (Page, error) {
 	if err := f.check(); err != nil {
 		return Page{}, err
@@ -267,21 +266,12 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter, display 
 		return page, nil
 	}
 
-	var (
-		currencies = []string{display}
-		from, to   time.Time
-	)
-
-	// The list is newest entry date first.
-	if n := len(page.Entries); n > 0 {
-		from, to = page.Entries[n-1].EntryDate, page.Entries[0].EntryDate
-	}
-
+	currencies, dates := []string{display}, []time.Time{}
 	for _, e := range page.Entries {
-		currencies = append(currencies, e.Currency)
+		currencies, dates = append(currencies, e.Currency), append(dates, e.EntryDate)
 	}
 
-	book, err := s.book(ctx, userID, display, currencies, from, to)
+	book, err := s.book(ctx, userID, display, currencies, dates)
 	if err != nil {
 		return Page{}, err
 	}
@@ -321,24 +311,12 @@ func (s *Service) Summarize(ctx context.Context, userID uuid.UUID, f Filter, dis
 		return sum, nil
 	}
 
-	var (
-		currencies = []string{display}
-		from, to   time.Time
-	)
-
+	currencies, dates := []string{display}, []time.Time{}
 	for _, d := range days {
-		currencies = append(currencies, d.Currency)
-
-		if from.IsZero() || d.EntryDate.Before(from) {
-			from = d.EntryDate
-		}
-
-		if d.EntryDate.After(to) {
-			to = d.EntryDate
-		}
+		currencies, dates = append(currencies, d.Currency), append(dates, d.EntryDate)
 	}
 
-	book, err := s.book(ctx, userID, display, currencies, from, to)
+	book, err := s.book(ctx, userID, display, currencies, dates)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -350,9 +328,8 @@ func (s *Service) Summarize(ctx context.Context, userID uuid.UUID, f Filter, dis
 	return sum, nil
 }
 
-// RecentCurrencies answers up to 5 currencies of the user's entries, the most recently recorded first.
 func (s *Service) RecentCurrencies(ctx context.Context, userID uuid.UUID) ([]string, error) {
-	codes, err := s.d.Repo.RecentCurrencies(ctx, userID, recentCurrencies)
+	codes, err := s.d.Repo.RecentCurrencies(ctx, userID, recentCurrencyLimit)
 	if err != nil {
 		return nil, fmt.Errorf("entry: recent currencies: %w", err)
 	}
@@ -360,10 +337,15 @@ func (s *Service) RecentCurrencies(ctx context.Context, userID uuid.UUID) ([]str
 	return codes, nil
 }
 
-const recentCurrencies = 5
+const recentCurrencyLimit = 5
 
-// book loads the rates for amounts in currencies dated from through to, once the display currency is known to be one amounts may be shown in.
-func (s *Service) book(ctx context.Context, userID uuid.UUID, display string, currencies []string, from, to time.Time) (*fx.RateBook, error) {
+// book loads the rates that convert amounts in currencies on dates into a display currency amounts may be shown in.
+func (s *Service) book(ctx context.Context, userID uuid.UUID, display string, currencies []string, dates []time.Time) (*fx.RateBook, error) {
+	var from, to time.Time
+	if len(dates) > 0 {
+		from, to = slices.MinFunc(dates, time.Time.Compare), slices.MaxFunc(dates, time.Time.Compare)
+	}
+
 	slices.Sort(currencies)
 
 	book, err := s.d.Rates.Book(ctx, slices.Compact(currencies), from, to)
@@ -375,20 +357,20 @@ func (s *Service) book(ctx context.Context, userID uuid.UUID, display string, cu
 		return book, nil
 	}
 
-	if err := s.acceptCurrency(ctx, userID, display, ErrUnknownDisplayCurrency); err != nil {
+	if err := s.acceptPrimary(ctx, userID, display, ErrUnknownDisplayCurrency); err != nil {
 		return nil, err
 	}
 
 	return book, nil
 }
 
-// otherCurrency answers a currency other than the primary one, or empty: naming the primary currency is the same request as naming none, so a retry from an older client still replays.
-func (s *Service) otherCurrency(ctx context.Context, code, primary string) (string, error) {
+// nonPrimaryCurrency answers empty for the primary currency, so a retry from a client that does not name it still replays.
+func (s *Service) nonPrimaryCurrency(ctx context.Context, code, primary string) (string, error) {
 	if code == "" || code == primary {
 		return "", nil
 	}
 
-	ok, err := s.supported(ctx, code)
+	ok, err := s.supports(ctx, code)
 
 	switch {
 	case err != nil:
@@ -400,22 +382,27 @@ func (s *Service) otherCurrency(ctx context.Context, code, primary string) (stri
 	return code, nil
 }
 
-func (s *Service) supported(ctx context.Context, code string) (bool, error) {
-	cs, err := s.d.Rates.Currencies(ctx)
+func (s *Service) supports(ctx context.Context, code string) (bool, error) {
+	ok, err := s.d.Rates.Supports(ctx, code)
 	if err != nil {
 		return false, fmt.Errorf("entry: supported currencies: %w", err)
 	}
 
-	return slices.ContainsFunc(cs, func(c fx.Currency) bool { return c.Code == code }), nil
+	return ok, nil
 }
 
-// acceptCurrency answers refused unless the rate provider supports the currency or it is the primary currency, which holds before the first sync too.
+// acceptCurrency answers refused unless the rate provider supports the currency or it is the primary currency.
 func (s *Service) acceptCurrency(ctx context.Context, userID uuid.UUID, code string, refused RuleError) error {
-	ok, err := s.supported(ctx, code)
+	ok, err := s.supports(ctx, code)
 	if err != nil || ok {
 		return err
 	}
 
+	return s.acceptPrimary(ctx, userID, code, refused)
+}
+
+// acceptPrimary answers refused unless the currency is the primary one, which needs no rate even before the first sync.
+func (s *Service) acceptPrimary(ctx context.Context, userID uuid.UUID, code string, refused RuleError) error {
 	st, err := s.d.Settings.Get(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("entry: read settings: %w", err)

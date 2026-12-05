@@ -271,6 +271,14 @@ describe("Show in", () => {
     expect(fake.listSearches.at(-1)?.get("displayCurrency")).toBe("EUR");
   });
 
+  it("falls back to the primary currency when the remembered one is no longer supported", async () => {
+    localStorage.setItem("spendulum.displayCurrency", "HRK");
+    const { fake } = await openList();
+
+    expect(screen.getByRole("button", { name: "Show in RSD" })).toBeInTheDocument();
+    expect(fake.listSearches.at(-1)?.get("displayCurrency")).toBe("RSD");
+  });
+
   it("goes back to following the primary currency when the primary currency is picked", async () => {
     await openList();
     await showIn("EUR");

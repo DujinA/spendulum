@@ -59,6 +59,15 @@ func (s *Service) Currencies(ctx context.Context) ([]Currency, error) {
 	return cs, nil
 }
 
+func (s *Service) Supports(ctx context.Context, code string) (bool, error) {
+	cs, err := s.Currencies(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	return slices.ContainsFunc(cs, func(c Currency) bool { return c.Code == code }), nil
+}
+
 // Sync stores the provider's currencies and the rates from the last synced date through today.
 func (s *Service) Sync(ctx context.Context, today time.Time) error {
 	today = civil(today)

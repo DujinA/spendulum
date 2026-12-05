@@ -197,7 +197,7 @@ type Total struct {
 	Amount   int64
 }
 
-// A DayTotal is a Total of the entries of one entry date, which all convert at that date's rate.
+// A DayTotal is per entry date because each date converts at its own rate.
 type DayTotal struct {
 	Kind      category.Kind
 	Currency  string
@@ -266,12 +266,8 @@ func kindTotal(book *fx.RateBook, days []DayTotal, kind category.Kind, display s
 		}
 
 		c, err := book.Convert(d.Amount, d.Currency, display, d.EntryDate)
-
-		switch {
-		case unconvertible(err):
-			return DisplayTotal{}, false, nil
-		case err != nil:
-			return DisplayTotal{}, false, fmt.Errorf("entry: convert a total: %w", err)
+		if ok, err := convertible(err, "convert a total"); !ok {
+			return DisplayTotal{}, false, err
 		}
 
 		sum.Add(sum, c.Amount)
@@ -282,13 +278,13 @@ func kindTotal(book *fx.RateBook, days []DayTotal, kind category.Kind, display s
 		}
 	}
 
-	amount, err := fx.Round(sum)
-
-	switch {
-	case !found, unconvertible(err):
+	if !found {
 		return DisplayTotal{}, false, nil
-	case err != nil:
-		return DisplayTotal{}, false, fmt.Errorf("entry: round a total: %w", err)
+	}
+
+	amount, err := fx.Round(sum)
+	if ok, err := convertible(err, "round a total"); !ok {
+		return DisplayTotal{}, false, err
 	}
 
 	total.Amount = amount
@@ -296,26 +292,30 @@ func kindTotal(book *fx.RateBook, days []DayTotal, kind category.Kind, display s
 	return total, true, nil
 }
 
-// converted is the entry's amount in the display currency; false while its date has no rate.
 func converted(book *fx.RateBook, e Entry, display string) (Converted, bool, error) {
 	c, err := book.Convert(e.Amount, e.Currency, display, e.EntryDate)
-	if err == nil {
-		var amount int64
-		if amount, err = fx.Round(c.Amount); err == nil {
-			return Converted{Amount: amount, Currency: display, RateDate: c.RateDate, Provisional: c.Provisional}, true, nil
-		}
+	if ok, err := convertible(err, "convert"); !ok {
+		return Converted{}, false, err
 	}
 
-	if unconvertible(err) {
-		return Converted{}, false, nil
+	amount, err := fx.Round(c.Amount)
+	if ok, err := convertible(err, "convert"); !ok {
+		return Converted{}, false, err
 	}
 
-	return Converted{}, false, fmt.Errorf("entry: convert: %w", err)
+	return Converted{Amount: amount, Currency: display, RateDate: c.RateDate, Provisional: c.Provisional}, true, nil
 }
 
-// An amount without a rate yet, or too large once converted, stays unconverted rather than failing the whole list.
-func unconvertible(err error) bool {
-	return errors.Is(err, fx.ErrNoRate) || errors.Is(err, fx.ErrUnknownCurrency) || errors.Is(err, fx.ErrOutOfRange)
+// convertible answers false without an error for an amount with no rate yet, or too large once converted, so it stays unconverted rather than failing the whole list.
+func convertible(err error, step string) (bool, error) {
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fx.ErrNoRate), errors.Is(err, fx.ErrUnknownCurrency), errors.Is(err, fx.ErrOutOfRange):
+		return false, nil
+	default:
+		return false, fmt.Errorf("entry: %s: %w", step, err)
+	}
 }
 
 // Cursor is the position after the last entry of a page, in list order.

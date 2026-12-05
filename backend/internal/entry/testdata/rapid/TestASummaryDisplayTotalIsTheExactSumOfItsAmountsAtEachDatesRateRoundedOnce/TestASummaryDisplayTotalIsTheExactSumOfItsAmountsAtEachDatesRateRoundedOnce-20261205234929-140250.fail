@@ -1,0 +1,52 @@
+# 2026/12/05 23:49:29.561936 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw display: "EUR"
+# 2026/12/05 23:49:29.561949 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw amounts: []int64{1, 1, 1, -4}
+# 2026/12/05 23:49:29.561962 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw currency 0: "EUR"
+# 2026/12/05 23:49:29.561964 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw day 0: 0
+# 2026/12/05 23:49:29.561969 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw currency 1: "EUR"
+# 2026/12/05 23:49:29.561970 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw day 1: 0
+# 2026/12/05 23:49:29.561974 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw currency 2: "EUR"
+# 2026/12/05 23:49:29.561975 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw day 2: 0
+# 2026/12/05 23:49:29.561979 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw currency 3: "JPY"
+# 2026/12/05 23:49:29.561981 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] [rapid] draw day 3: 0
+# 2026/12/05 23:49:29.561996 [TestASummaryDisplayTotalIsTheExactSumOfItsAmountsAtEachDatesRateRoundedOnce] display totals = [{Converted:{Amount:0 Currency:EUR RateDate:0001-01-01 00:00:00 +0000 UTC Provisional:false} Kind:expense}], want an expense total of 1 EUR
+# 
+v0.4.8#2892391951102361751
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x71c71c71c71c7
+0x0
+0x0
+0x1
+0x71c71c71c71c7
+0x0
+0x0
+0x1
+0x71c71c71c71c7
+0x10000000000000
+0x2a2a2a2a2a2a3
+0x3
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x0

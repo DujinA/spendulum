@@ -126,7 +126,7 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
   const { data: settings } = useSuspenseQuery(settingsQuery(api));
   const { data: currencies } = useSuspenseQuery(currenciesQuery(api));
   const today = todayIn(settings.timeZone);
-  const { displayCurrency, switchTo, switching } = useDisplayCurrency(settings.primaryCurrency);
+  const { displayCurrency, switchTo, switching } = useDisplayCurrency(settings.primaryCurrency, currencies);
   const filter: EntryFilter = { ...entryFilter(search, today), displayCurrency };
   const filtered = isFiltered(search);
   const entries = useSuspenseInfiniteQuery(entriesQuery(api, filter));
