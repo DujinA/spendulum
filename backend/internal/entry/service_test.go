@@ -29,12 +29,16 @@ func newServiceWithVendors(repo *fakeRepo, vendors *fakeVendors) *entry.Service 
 }
 
 func newServiceWithRates(repo *fakeRepo, vendors *fakeVendors, rates *fakeRates) *entry.Service {
+	return newServiceWithPrimary(repo, vendors, rates, "RSD")
+}
+
+func newServiceWithPrimary(repo *fakeRepo, vendors *fakeVendors, rates *fakeRates, primaryCurrency string) *entry.Service {
 	return entry.NewService(entry.Deps{
 		Repo:     repo,
 		Keys:     repo,
 		Vendors:  vendors,
 		Tx:       fakeTx{},
-		Settings: fakeSettings{settings.Settings{PrimaryCurrency: "RSD", TimeZone: "Europe/Belgrade"}},
+		Settings: fakeSettings{settings.Settings{PrimaryCurrency: primaryCurrency, TimeZone: "Europe/Belgrade"}},
 		Rates:    rates,
 		Now:      func() time.Time { return time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC) },
 	})

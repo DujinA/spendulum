@@ -140,7 +140,7 @@ func (n NewEntry) fingerprint() []byte {
 		h.Write([]byte{0})
 	}
 
-	// Likewise only for a currency other than the primary one, which Create clears.
+	// Likewise only when the request names a currency.
 	if n.Currency != "" {
 		h.Write([]byte{1})
 		h.Write([]byte(n.Currency))

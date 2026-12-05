@@ -97,7 +97,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, key string, n Ne
 		return Entry{}, fmt.Errorf("entry: read settings: %w", err)
 	}
 
-	if n.Currency, err = s.nonPrimaryCurrency(ctx, n.Currency, st.PrimaryCurrency); err != nil {
+	if err := s.acceptNewEntryCurrency(ctx, n.Currency, st.PrimaryCurrency); err != nil {
 		return Entry{}, err
 	}
 
@@ -364,22 +364,22 @@ func (s *Service) book(ctx context.Context, userID uuid.UUID, display string, cu
 	return book, nil
 }
 
-// nonPrimaryCurrency answers empty for the primary currency, so a retry from a client that does not name it still replays.
-func (s *Service) nonPrimaryCurrency(ctx context.Context, code, primary string) (string, error) {
+// acceptNewEntryCurrency leaves the request as sent, so its fingerprint never depends on the primary currency at the time.
+func (s *Service) acceptNewEntryCurrency(ctx context.Context, code, primary string) error {
 	if code == "" || code == primary {
-		return "", nil
+		return nil
 	}
 
 	ok, err := s.supports(ctx, code)
 
 	switch {
 	case err != nil:
-		return "", err
+		return err
 	case !ok:
-		return "", ErrUnknownCurrency
+		return ErrUnknownCurrency
 	}
 
-	return code, nil
+	return nil
 }
 
 func (s *Service) supports(ctx context.Context, code string) (bool, error) {

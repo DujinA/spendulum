@@ -72,14 +72,29 @@ func TestTheSameKeyWithAnotherCurrencyIsADifferentRequest(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	n.Currency = "RSD"
 	if again, err := svc.Create(t.Context(), user, "k", n); err != nil || again.ID != first.ID {
-		t.Errorf("retry naming the primary currency = %+v, %v; want the first entry %v", again, err, first.ID)
+		t.Errorf("retry = %+v, %v; want the first entry %v", again, err, first.ID)
 	}
 
 	n.Currency = "EUR"
 	if _, err := svc.Create(t.Context(), user, "k", n); !errors.Is(err, entry.ErrKeyReused) {
 		t.Errorf("Create in EUR with the same key = %v, want ErrKeyReused", err)
+	}
+}
+
+func TestARetryInTheSameCurrencyReplaysItsEntryAfterThePrimaryCurrencyChanged(t *testing.T) {
+	repo, user := newFakeRepo(), uuid.Must(uuid.NewV7())
+	n := entry.NewEntry{Kind: category.Expense, Amount: 100, Currency: "EUR", CategoryID: uuid.Must(uuid.NewV7()), EntryDate: march2()}
+	rates := &fakeRates{currencies: supported()}
+
+	first, err := newServiceWithPrimary(repo, &fakeVendors{}, rates, "RSD").Create(t.Context(), user, "k", n)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	again, err := newServiceWithPrimary(repo, &fakeVendors{}, rates, "EUR").Create(t.Context(), user, "k", n)
+	if err != nil || again.ID != first.ID {
+		t.Errorf("retry in EUR once EUR is the primary currency = %+v, %v; want the first entry %v", again, err, first.ID)
 	}
 }
 
