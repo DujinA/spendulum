@@ -258,7 +258,7 @@ func displayTotals(book *fx.RateBook, days []DayTotal, display string) ([]Displa
 // kindTotal adds the kind's amounts converted at full precision and rounds the sum once (#10).
 func kindTotal(book *fx.RateBook, days []DayTotal, kind category.Kind, display string) (DisplayTotal, bool, error) {
 	sum, found := new(big.Rat), false
-	total := DisplayTotal{Kind: kind, Currency: display}
+	total := DisplayTotal{Kind: kind, Converted: Converted{Currency: display}}
 
 	for _, d := range days {
 		if d.Kind != kind {
