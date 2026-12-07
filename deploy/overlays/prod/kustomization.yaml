@@ -10,4 +10,4 @@ resources:
 images:
 - digest: sha256:4195d4a467e47c1ecd6af7f945f8cd91b4bfc1764d0cb468ce2dfcc50fb8f180
   name: ghcr.io/dujina/spendulum
-  newTag: sha-6c6ce762109ede38a233f1b539fe315046250dbb
+  newTag: sha-1bee6a158e86e9d60c17868d3277ce6d33ce781a
