@@ -4,7 +4,7 @@
 FROM node:26-alpine AS web
 WORKDIR /src
 # renovate: datasource=npm depName=pnpm
-RUN npm install --global pnpm@10.34.9
+RUN npm install --global pnpm@10.34.10
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json web/
 COPY e2e/package.json e2e/
