@@ -848,21 +848,22 @@ func TestToolchainsComeFromTheRepositoryWithTheirCaches(t *testing.T) {
 	}
 }
 
-func TestPRAgentIsPinnedAdvisoryAndSkipsDraftsAndBots(t *testing.T) {
+func TestOCRReviewIsAdvisoryAndSkipsDraftsBotsAndForks(t *testing.T) {
 	var w workflow
-	loadYAML(t, "../.github/workflows/pr_agent.yml", &w)
+	loadYAML(t, "../.github/workflows/ocr_review.yml", &w)
 
 	if len(w.Jobs) != 1 {
-		t.Fatalf("pr_agent.yml has %d jobs, want 1", len(w.Jobs))
+		t.Fatalf("ocr_review.yml has %d jobs, want 1", len(w.Jobs))
 	}
 
 	for _, j := range w.Jobs {
 		for _, want := range []string{
-			"github.event.pull_request.draft", "github.event.issue.draft",
-			"github.event.pull_request.user.type != 'Bot'", "github.event.issue.user.type != 'Bot'",
+			"github.event.pull_request.draft",
+			"github.event.pull_request.user.type != 'Bot'",
+			"github.event.pull_request.head.repo.full_name == github.repository",
 		} {
 			if !strings.Contains(j.If, want) {
-				t.Errorf("pr_agent if = %q, want it to check %q", j.If, want)
+				t.Errorf("ocr_review if = %q, want it to check %q", j.If, want)
 			}
 		}
 	}
