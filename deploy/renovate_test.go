@@ -206,3 +206,21 @@ func TestRenovateDedupesThePnpmLockfile(t *testing.T) {
 		t.Errorf("postUpdateOptions = %v, want pnpmDedupe so a transitive dependency never keeps an older copy", c.PostUpdate)
 	}
 }
+
+func TestRenovateUpdatesTheOCRCLIWithItsAction(t *testing.T) {
+	const file = ".github/workflows/ocr_review.yml"
+
+	action := regexp.MustCompile(`uses: alibaba/open-code-review@[0-9a-f]{40} # v(\S+)`).FindStringSubmatch(readFile(t, "../"+file))
+	if action == nil {
+		t.Fatalf("%s does not use a pinned alibaba/open-code-review", file)
+	}
+
+	c := renovate(t)
+	if got := c.customDeps(t, file)["@alibaba-group/open-code-review"]; got != action[1] {
+		t.Errorf("Renovate reads OCR CLI %q from %s, want %q to match the pinned action", got, file, action[1])
+	}
+
+	if group, _ := c.resolve(renovateUpdate{"custom.regex", "", "minor", file, "@alibaba-group/open-code-review"}); group != "GitHub Actions" {
+		t.Errorf("OCR CLI updates go to group %q, want GitHub Actions, the action's group", group)
+	}
+}

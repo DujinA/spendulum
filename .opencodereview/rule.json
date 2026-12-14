@@ -1,0 +1,8 @@
+{
+  "exclude": [
+    "backend/internal/httpapi/gen/**",
+    "backend/internal/platform/db/gen/**",
+    "web/src/api/schema.gen.ts",
+    "**/pnpm-lock.yaml"
+  ]
+}
