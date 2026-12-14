@@ -38,7 +38,7 @@ jobs:
           # renovate: datasource=npm depName=@alibaba-group/open-code-review
           ocr_version: 1.14.11
           effort: low
-          # Per file group: a review stops in time to post before the job's 12 minutes run out.
+          # Per file group, not the whole review: with more than 8 groups, a big PR can still hit the job's 12 minutes.
           review_task_timeout: '8'
           max_tokens_budget: '600000'
           incremental: 'true'
