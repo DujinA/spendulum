@@ -20,6 +20,7 @@ type renovateRule struct {
 
 type renovateConfig struct {
 	Schedule     []string            `json:"schedule"`
+	PostUpdate   []string            `json:"postUpdateOptions"`
 	PackageRules []renovateRule      `json:"packageRules"`
 	ArgoCD       map[string][]string `json:"argocd"`
 	Custom       []struct {
@@ -196,5 +197,12 @@ func TestRenovateUpdatesBothPnpmPinsInOnePR(t *testing.T) {
 		if group, automerge := c.resolve(u); group != "pnpm" || automerge {
 			t.Errorf("%s in %s major: group %q, automerge %v; want pnpm, false", u.manager, u.file, group, automerge)
 		}
+	}
+}
+
+// Two copies of a Radix layer each restore body pointer-events, so closing both at once can leave the page unclickable.
+func TestRenovateDedupesThePnpmLockfile(t *testing.T) {
+	if c := renovate(t); !slices.Contains(c.PostUpdate, "pnpmDedupe") {
+		t.Errorf("postUpdateOptions = %v, want pnpmDedupe so a transitive dependency never keeps an older copy", c.PostUpdate)
 	}
 }
