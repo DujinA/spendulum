@@ -1,0 +1,45 @@
+# Advisory review only: never a required check.
+name: OCR Review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: ocr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ocr_review:
+    name: Review ready pull requests from people with OpenCodeReview
+    # Fork pull requests get no secrets, so skip them rather than fail.
+    if: >-
+      github.event.sender.type != 'Bot'
+      && github.event.pull_request.user.type != 'Bot'
+      && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: alibaba/open-code-review@3e206f47fdebbd38ad1e71b674eb3ba103e53764 # v1.14.11
+        with:
+          llm_url: https://api.openai.com/v1
+          llm_auth_token: ${{ secrets.OPENAI_KEY }}
+          llm_model: gpt-6.2-sol
+          llm_use_anthropic: 'false'
+          llm_protocol: openai-responses
+          # The Responses API shape; the llm_reasoning_effort input sends Chat Completions' reasoning_effort instead.
+          llm_extra_body: '{"reasoning":{"effort":"medium"}}'
+          # renovate: datasource=npm depName=@alibaba-group/open-code-review
+          ocr_version: 1.14.11
+          effort: low
+          # Per file group: a review stops in time to post before the job's 12 minutes run out.
+          review_task_timeout: '8'
+          max_tokens_budget: '600000'
+          incremental: 'true'
+          checkpoint_range: 'true'
