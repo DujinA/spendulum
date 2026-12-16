@@ -534,6 +534,11 @@ function EditCategory({ category, onDone }: { category: Category; onDone: () => 
         <Button type="submit" className="h-11" disabled={!name.trim() || pending}>
           Save
         </Button>
+        {!category.archived && (
+          <p className="text-muted-foreground text-sm">
+            Archiving also ends any budget target from this month on and removes later versions.
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Button
             type="button"
@@ -560,11 +565,6 @@ function EditCategory({ category, onDone }: { category: Category; onDone: () => 
             Delete
           </Button>
         </div>
-        {!category.archived && (
-          <p className="text-muted-foreground text-sm">
-            Archiving also ends any budget target from this month on and removes later versions.
-          </p>
-        )}
       </form>
     </>
   );
