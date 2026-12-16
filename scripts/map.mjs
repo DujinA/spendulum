@@ -156,7 +156,8 @@ function goalPanel(goal) {
 }
 
 function group(goal, issues) {
-  const own = issues.filter((i) => !isGoal(i) && i.parent?.number === goal?.number);
+  const goalOf = (issue) => issues.find((g) => isGoal(g) && g.number === issue.parent?.number);
+  const own = issues.filter((i) => !isGoal(i) && goalOf(i) === goal);
   if (own.length === 0) return "";
   const done = own.filter((i) => status(i) === "done").length;
   const about = goal ? ` <a href="#${goal.number}" target="_self">About this goal</a>` : "";

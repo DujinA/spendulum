@@ -59,6 +59,12 @@ test("the page groups every issue by goal, and closes a finished goal", () => {
   ]);
 });
 
+test("an issue of a dropped goal stays on the map without a goal", () => {
+  const goal = issue(70, { state: "CLOSED", stateReason: "NOT_PLANNED", subIssues: { totalCount: 1 } });
+  const html = page([goal, issue(71, { parent: { number: 70 } })], "today");
+  assert.match(html, /<b>Not part of a goal<\/b> <small>0 of 1 done<\/small>[^]*data-number="71"/);
+});
+
 test("the front panel shows the rules and exclusions of every open goal", () => {
   const goal = (number, title, bodyHTML, state = "OPEN") => issue(number, { title, bodyHTML, state, subIssues: { totalCount: 1 } });
   const html = page([
