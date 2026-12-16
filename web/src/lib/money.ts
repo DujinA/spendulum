@@ -31,7 +31,7 @@ export function formatMoney(amount: number, currency: Currency) {
   return `${amount < 0 ? "−" : ""}${groupThousands(whole)}${decimals} ${currencyLabel(currency.code)}`;
 }
 
-const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumSignificantDigits: 3 });
 
 // For a chart axis: 12500000 in RSD is "125K".
 export function formatCompact(amount: number, currency: Currency) {

@@ -268,7 +268,7 @@ describe("dashboard categories", () => {
     });
   });
 
-  it("says so when the period has no entries, and lists its categories at zero without a chart of nothing", async () => {
+  it("says so when the period has no entries, and lists its categories and months at zero", async () => {
     await openDashboard("/?period=year-to-date", {
       categories: [fakeCategoryTotals(groceries, fakeFigure(0), { soFar: fakeFigure(0) })],
       months: [{ month: "2026-01-01", totals: fakeTotals(0, 0) }],
@@ -277,7 +277,7 @@ describe("dashboard categories", () => {
     expect(card("Income")).toHaveTextContent("0.00 din");
     expect(screen.getByText("No entries in this period. Tap + to record one.")).toBeInTheDocument();
     expect(rows("Expenses by category")).toEqual(["Groceries0.00 dinSo far 0.00 din"]);
-    expect(screen.queryByRole("region", { name: "Income vs expenses by month" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Income vs expenses by month" })).toBeInTheDocument();
   });
 });
 
@@ -323,9 +323,7 @@ describe("income vs expenses by month", () => {
     sizeCharts();
     await openDashboard("/?period=year-to-date", { entryCount: 1, months: [{ month: "2026-01-01", totals: fakeTotals(0, 3) }] });
 
-    await waitFor(() => {
-      expect(document.querySelectorAll(".recharts-yAxis")).not.toHaveLength(0);
-    });
+    expect(await screen.findByText("0.03")).toBeInTheDocument();
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 

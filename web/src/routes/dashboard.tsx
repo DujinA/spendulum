@@ -111,7 +111,7 @@ export function DashboardScreen({ search }: { search: DashboardSearch }) {
             categories={data.categories.filter((c) => c.kind === "income")}
             currency={currency}
           />
-          {severalMonths && data.entryCount > 0 && <MonthSection months={data.months} currency={currency} />}
+          {severalMonths && <MonthSection months={data.months} currency={currency} />}
         </div>
       </div>
     </section>
