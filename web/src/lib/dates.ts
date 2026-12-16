@@ -15,6 +15,11 @@ export function addDays(date: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
+// A real calendar day: 2026-02-30 is not one.
+export function isDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
+}
+
 export function dayLabel(date: string, today: string) {
   if (date === today) return "Today";
   if (date === addDays(today, -1)) return "Yesterday";

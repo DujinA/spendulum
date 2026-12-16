@@ -1,9 +1,11 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Check, ChevronDown } from "lucide-react";
+import { useState } from "react";
 
 import { useApi } from "@/api/context";
 import { currenciesQuery, recentCurrenciesQuery } from "@/api/entries";
 import { EntrySheet } from "@/components/entry-sheet";
+import { Button } from "@/components/ui/button";
 import { currencyChoices, currencyLabel } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +33,49 @@ export function CurrencyButton({
       {currencyLabel(code)}
       <ChevronDown className="size-4" aria-hidden />
     </button>
+  );
+}
+
+export function ShowIn({
+  primaryCurrency,
+  displayCurrency,
+  switching,
+  onPick,
+}: {
+  primaryCurrency: string;
+  displayCurrency: string;
+  switching: boolean;
+  onPick: (code: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    setOpen(false);
+  };
+  return (
+    <>
+      <Button
+        variant="outline"
+        className="h-11 px-3"
+        aria-busy={switching}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Show in {displayCurrency}
+        <ChevronDown className="size-4" aria-hidden />
+      </Button>
+      <CurrencySheet
+        title="Show in"
+        open={open}
+        primaryCurrency={primaryCurrency}
+        selected={displayCurrency}
+        onPick={(code) => {
+          onPick(code);
+          close();
+        }}
+        onClose={close}
+      />
+    </>
   );
 }
 

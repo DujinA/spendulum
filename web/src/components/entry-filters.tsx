@@ -5,13 +5,13 @@ import { allCategoriesQuery } from "@/api/categories";
 import { useApi } from "@/api/context";
 import type { Category, Kind } from "@/api/entries";
 import { vendorLabelFor, vendorsQuery } from "@/api/vendors";
+import { ChoiceChips, type Choice } from "@/components/choice-chips";
+import { CustomRange } from "@/components/custom-range";
 import { EntrySheet } from "@/components/entry-sheet";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EntriesSearch } from "@/lib/entry-search";
 import { isPeriod, periodLabels } from "@/lib/periods";
-import { cn } from "@/lib/utils";
 
 function nonEmpty(ids: string[] | undefined) {
   return ids?.length ? ids : undefined;
@@ -41,10 +41,10 @@ export function EntryFilters({
   );
 }
 
-const kindChoices: { kind: Kind | undefined; label: string }[] = [
-  { kind: undefined, label: "All" },
-  { kind: "expense", label: "Expense" },
-  { kind: "income", label: "Income" },
+const kindChoices: Choice<Kind | undefined>[] = [
+  { value: undefined, label: "All" },
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
 ];
 
 function FilterFields({
@@ -60,7 +60,6 @@ function FilterFields({
   const { data: categories } = useSuspenseQuery(allCategoriesQuery(api));
   // One vendor list serves both kinds; the kind only ranks it, and the filter sorts it by name.
   const { data: vendors } = useSuspenseQuery(vendorsQuery(api, "expense", ""));
-  const kindName = useId();
   const periodId = useId();
   const vendorId = useId();
   const vendorLabel = vendorLabelFor(search.kind ?? "expense");
@@ -96,28 +95,7 @@ function FilterFields({
     <div className="flex flex-col gap-5 px-4 pb-4">
       <fieldset className="flex flex-col gap-2">
         <legend className="pb-2 text-sm font-medium">Kind</legend>
-        <div className="flex gap-2">
-          {kindChoices.map(({ kind, label }) => (
-            <label
-              key={label}
-              className={cn(
-                "flex h-11 flex-1 cursor-pointer items-center justify-center rounded-full border text-sm",
-                "has-checked:border-primary has-checked:text-primary has-checked:font-semibold has-focus-visible:ring-ring/50 has-focus-visible:ring-[3px]",
-              )}
-            >
-              <input
-                type="radio"
-                name={kindName}
-                className="sr-only"
-                checked={search.kind === kind}
-                onChange={() => {
-                  pickKind(kind);
-                }}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
+        <ChoiceChips choices={kindChoices} picked={search.kind} chipClassName="flex-1" onPick={pickKind} />
       </fieldset>
 
       <div className="flex flex-col gap-2">
@@ -141,7 +119,7 @@ function FilterFields({
         </select>
       </div>
 
-      {search.period === "custom" && <CustomRange search={search} onChange={set} />}
+      {search.period === "custom" && <CustomRange range={search} onChange={set} />}
 
       <fieldset className="flex flex-col">
         <legend className="pb-1 text-sm font-medium">Categories</legend>
@@ -194,41 +172,6 @@ function FilterFields({
       >
         Clear filters
       </Button>
-    </div>
-  );
-}
-
-function CustomRange({ search, onChange }: { search: EntriesSearch; onChange: (change: Partial<EntriesSearch>) => void }) {
-  const fromId = useId();
-  const toId = useId();
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor={fromId}>From</Label>
-        <Input
-          id={fromId}
-          type="date"
-          className="h-11 text-base"
-          value={search.from ?? ""}
-          max={search.to}
-          onChange={(event) => {
-            onChange({ from: event.target.value || undefined });
-          }}
-        />
-      </div>
-      <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor={toId}>To</Label>
-        <Input
-          id={toId}
-          type="date"
-          className="h-11 text-base"
-          value={search.to ?? ""}
-          min={search.from}
-          onChange={(event) => {
-            onChange({ to: event.target.value || undefined });
-          }}
-        />
-      </div>
     </div>
   );
 }
