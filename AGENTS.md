@@ -25,7 +25,7 @@ A personal budget tracker: one Go binary serves the API and an installable web a
 ```
 api/openapi.yaml            the API contract (OpenAPI 3.1); change it first
 backend/                    Go module
-  cmd/spendulum/            one binary: serve, migrate
+  cmd/spendulum/            one binary: serve, migrate, user
   internal/<feature>/       domain.go, service.go, postgres.go, http.go (ADR 0010)
   internal/httpapi/         strict server (gen/), problem+json, middleware
   internal/webui/           embedded SPA; dist/index.html is a committed stub
@@ -60,9 +60,19 @@ Prerequisites: Go, a C compiler (sqlc builds with cgo), Node 26 LTS, pnpm, Task 
 
 Run `task check` before every push. Also run `task e2e` when a user journey or the `Dockerfile` changed.
 
+To run one Go package or one web test file, see `docs/agents/testing.md`.
+
+The app has no sign-up, so UI screenshots need a local account. Without a terminal, pipe the password in twice (at least 12 characters):
+
+```sh
+cd backend && printf '%s\n%s\n' "$PW" "$PW" | \
+  SPENDULUM_DATABASE_URL='postgres://spendulum:spendulum@localhost:5432/spendulum?sslmode=disable' \
+  go run ./cmd/spendulum user create --email dev@example.test
+```
+
 ## Comments
 
-Names, types and tests carry the meaning. Write a comment only for what the code cannot show: a non-obvious reason, a gotcha, or the ADR that decides the behaviour. Keep it to one line. Directives (`//go:embed`, `//nolint:<linter> // reason`, `-- +goose Up`) are code. Exported Go identifiers and packages need no doc comment.
+Keep comments to a minimum: the default is none. Names, types and tests carry the meaning. Write a comment only when it is really necessary, for what the code cannot show: a non-obvious reason, a gotcha, or the ADR that decides the behaviour. Keep it to one line. Directives (`//go:embed`, `//nolint:<linter> // reason`, `-- +goose Up`) are code. Exported Go identifiers and packages need no doc comment.
 
 ## Definition of Done
 
