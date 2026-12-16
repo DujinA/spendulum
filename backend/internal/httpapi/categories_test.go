@@ -428,7 +428,6 @@ func (a *app) reorderCategories(t *testing.T, c *http.Cookie, kind string, ids .
 	return a.do(t, request{method: http.MethodPut, path: "/api/categories/order", json: string(body), cookie: c})
 }
 
-// byName gives the ids of the user's categories by kind and name.
 func byName(cats []categoryJSON) map[string]string {
 	ids := make(map[string]string, len(cats))
 	for _, c := range cats {

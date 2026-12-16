@@ -19,12 +19,10 @@ const (
 	Income  Kind = "income"
 )
 
-// Each kind starts with one Other category, made by the create-account operation (ADR 0009).
 const OtherName = "Other"
 
 const KeyLifetime = 24 * time.Hour
 
-// A RuleError is a request that breaks a rule of the domain; its message is shown to the user.
 type RuleError string
 
 func (e RuleError) Error() string { return string(e) }
@@ -55,7 +53,6 @@ type Category struct {
 	Archived bool
 }
 
-// NameKey is what makes a name unique within a kind.
 func (c Category) NameKey() string { return namekey.Of(c.Name) }
 
 type NewCategory struct {
@@ -75,7 +72,6 @@ func (n NewCategory) normalized() (NewCategory, error) {
 	return n, checkName(n.Name)
 }
 
-// fingerprint tells a retry of a request from a different request under the same key.
 func (n NewCategory) fingerprint() []byte {
 	h := sha256.New()
 	for _, s := range []string{string(n.Kind), n.Name, n.Note} {
@@ -86,7 +82,6 @@ func (n NewCategory) fingerprint() []byte {
 	return h.Sum(nil)
 }
 
-// A nil field stays as it is; there is no Kind, because a category's kind never changes.
 type Change struct {
 	Name     *string
 	Note     *string
@@ -112,7 +107,6 @@ func (c Category) with(ch Change) (Category, error) {
 	return c, nil
 }
 
-// checkOrder answers ErrNotFound for an id that is not one of the user's categories.
 func checkOrder(all []Category, kind Kind, ids []uuid.UUID) error {
 	if kind != Expense && kind != Income {
 		return ErrUnknownKind

@@ -84,7 +84,6 @@ func (h Handler) DeleteSession(ctx context.Context, _ gen.DeleteSessionRequestOb
 	}, nil
 }
 
-// RequireSession answers 401 without a valid session, except to logging in, and puts the session and client IP in ctx.
 func (h Handler) RequireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := context.WithValue(r.Context(), clientIPKey{}, h.clientIP(r))

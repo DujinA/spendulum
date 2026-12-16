@@ -15,7 +15,6 @@ import (
 
 var errPendingMigrations = errors.New("the database has pending migrations: run spendulum migrate first")
 
-// A drain past the deadline closes the remaining connections and still exits 0.
 func serve(ctx context.Context, inv invocation) error {
 	cfg, logger := inv.cfg, inv.logger
 
@@ -81,7 +80,6 @@ func serve(ctx context.Context, inv invocation) error {
 	return nil
 }
 
-// background runs fn until the returned stop cancels it and waits for it to return.
 func background(ctx context.Context, fn func(context.Context)) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})

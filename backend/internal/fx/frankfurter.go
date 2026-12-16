@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// Frankfurter is the RateProvider for the Frankfurter v2 API and its blended rates (#5).
 type Frankfurter struct {
 	baseURL string
 	client  *http.Client

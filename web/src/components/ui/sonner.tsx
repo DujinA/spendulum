@@ -7,7 +7,6 @@ import {
 } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
-// The theme follows prefers-color-scheme like the rest of the app, so it needs no theme provider.
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner

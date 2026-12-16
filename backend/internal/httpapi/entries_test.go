@@ -30,7 +30,6 @@ type pageJSON struct {
 	NextCursor *string     `json:"nextCursor"`
 }
 
-// owner is a logged-in user with an expense category "Groceries" and the default Other categories.
 type owner struct {
 	id        uuid.UUID
 	cookie    *http.Cookie

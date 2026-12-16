@@ -135,7 +135,6 @@ func (a *app) accountFor(t *testing.T, email string) uuid.UUID {
 	return id
 }
 
-// login logs in and returns the session cookie.
 func (a *app) login(t *testing.T) *http.Cookie {
 	t.Helper()
 

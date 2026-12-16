@@ -49,7 +49,6 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-// A session issued or renewed more than 15 days ago has less than 15 days left.
 func (s Session) dueForRenewal(now time.Time) bool {
 	return s.ExpiresAt.Sub(now) < SessionLifetime-sessionRenewAfter
 }
@@ -73,7 +72,6 @@ func checkPassword(password string) error {
 	return nil
 }
 
-// The cookie carries the token; the database keeps only its hash.
 func newToken() string {
 	return rand.Text()
 }

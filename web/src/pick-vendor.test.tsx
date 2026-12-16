@@ -60,7 +60,6 @@ async function closed(sheet: HTMLElement) {
   });
 }
 
-// Types the name and waits until the sheet shows the server's answer for it.
 async function typeName(sheet: HTMLElement, name: string) {
   const search = within(sheet).getByRole("searchbox", { name: "Search" });
   await userEvent.clear(search);

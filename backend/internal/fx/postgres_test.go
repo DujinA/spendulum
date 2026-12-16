@@ -123,7 +123,6 @@ func latestRates(t *testing.T, repo *fx.Postgres, currencies []string, on string
 	return got
 }
 
-// assertRates compares rates by value, in currency order.
 func assertRates(t *testing.T, got, want []fx.Rate) {
 	t.Helper()
 

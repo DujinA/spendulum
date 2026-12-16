@@ -131,7 +131,6 @@ func open(t *testing.T, url string, timeout time.Duration) *db.DB {
 	return d
 }
 
-// blackhole returns the address of a listener that accepts connections and never answers.
 func blackhole(t *testing.T) string {
 	t.Helper()
 

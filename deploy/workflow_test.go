@@ -143,7 +143,6 @@ func filteredJobs() []string {
 	return []string{"contract", "backend", "migrations", "web", "manifests", "image"}
 }
 
-// runScript runs a step's shell script the way GitHub does and returns what it wrote to GITHUB_OUTPUT.
 func runScript(t *testing.T, script string, env map[string]string) (map[string]string, string, error) {
 	t.Helper()
 
@@ -225,7 +224,6 @@ func matches(t *testing.T, pattern, file string) bool {
 	return pattern == file
 }
 
-// selectedJobs simulates the changes job: its scope step, then the path filters, then its outputs.
 func (w workflow) selectedJobs(t *testing.T, event, authorEmail string, files ...string) []string {
 	t.Helper()
 
@@ -389,8 +387,7 @@ func (w workflow) filterMatches(t *testing.T, name string, files ...string) bool
 	return false
 }
 
-// Only a change to what the Dockerfile ships deploys. A rollback (a revert of a deploy commit, #16)
-// must not deploy, or it would rebuild master's source and undo itself.
+// A rollback (a revert of a deploy commit, #16) must not deploy, or it would rebuild master's source and undo itself.
 func TestOnlyAChangeToTheShippedImageDeploys(t *testing.T) {
 	w := ciWorkflow(t)
 

@@ -75,7 +75,6 @@ function useWhenVisible(onVisible: () => void, enabled: boolean) {
   return ref;
 }
 
-// The entry leaves the list before the server answers; a failed delete brings it back.
 function useDeleteEntry(filter: EntryFilter) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -352,7 +351,6 @@ interface SummaryPart {
   rateDate?: string | undefined;
 }
 
-// A kind with an amount that has no rate yet keeps its totals as typed.
 function summaryParts(summary: EntrySummary, kinds: Kind[], displayCurrency: Currency, currencies: Currency[]) {
   const parts: SummaryPart[] = [{ text: `${String(summary.count)} ${summary.count === 1 ? "entry" : "entries"}` }];
   for (const kind of kinds) {

@@ -60,7 +60,6 @@ func (a *app) searchVendors(t *testing.T, o owner, kind, name string) vendorMatc
 	return m
 }
 
-// spend records an expense in Groceries with the vendor name, and answers its vendor.
 func (a *app) spend(t *testing.T, o owner, vendorName, date string) entryWithVendorJSON {
 	t.Helper()
 

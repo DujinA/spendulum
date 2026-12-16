@@ -9,7 +9,6 @@ export type VendorChange = components["schemas"]["VendorChange"];
 
 export const vendorsQueryKey = ["vendors"] as const;
 
-// The server matches the name by its key and finds the near-matches, so every typed name is its own query.
 export function vendorsQuery(api: ApiClient, kind: Kind, name: string) {
   return queryOptions({
     queryKey: [...vendorsQueryKey, kind, name],
@@ -23,7 +22,6 @@ export function vendorsQuery(api: ApiClient, kind: Kind, name: string) {
   });
 }
 
-// Vendors with use counts of either kind, the match first; an archived one is listed only as the match unless includeArchived.
 function eitherKindVendorsQuery(api: ApiClient, name: string, includeArchived: boolean) {
   return queryOptions({
     queryKey: [...vendorsQueryKey, includeArchived ? "all" : "unarchived", name],
@@ -37,7 +35,6 @@ function eitherKindVendorsQuery(api: ApiClient, name: string, includeArchived: b
   });
 }
 
-// More → Vendors lists archived vendors too.
 export function allVendorsQuery(api: ApiClient, name: string) {
   return eitherKindVendorsQuery(api, name, true);
 }
@@ -47,7 +44,6 @@ export function pickableVendorsQuery(api: ApiClient, name: string) {
   return eitherKindVendorsQuery(api, name, false);
 }
 
-// A rename to another vendor's name, which the renamed one can be merged into instead.
 export class VendorNameTakenError extends ApiError {
   readonly vendor: Vendor;
 
@@ -74,7 +70,6 @@ export async function mergeVendor(api: ApiClient, id: string, survivorId: string
   if (!response.ok) throw apiError(response, error);
 }
 
-// On income the vendor is where the money came from.
 export function vendorLabelFor(kind: Kind) {
   return kind === "income" ? "Source" : "Vendor";
 }

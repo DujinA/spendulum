@@ -129,7 +129,6 @@ export function NewEntryScreen({ repeat }: { repeat?: Entry | undefined }) {
     if (draft && !save.isPending) save.mutate({ body: draft, another });
   }
 
-  // The next entry keeps the kind, the date and the currency, and is a new request with its own key.
   function startAnother() {
     setIdempotencyKey(newIdempotencyKey());
     setCurrencyPicked(false);

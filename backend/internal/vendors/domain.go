@@ -25,7 +25,6 @@ var (
 	ErrInUse     = errors.New("vendors: has entries")
 )
 
-// A RuleError is a request that breaks a rule of the domain; its message is shown to the user.
 type RuleError string
 
 func (e RuleError) Error() string { return string(e) }
@@ -36,7 +35,7 @@ const (
 	ErrMergeIntoItself RuleError = "A vendor cannot be merged into itself."
 )
 
-// A Vendor with how many entries of one kind, or of either, name it and what the latest of them had; EntryCount counts deleted entries too.
+// EntryCount counts deleted entries too.
 type Vendor struct {
 	ID         uuid.UUID
 	Name       string
@@ -47,14 +46,12 @@ type Vendor struct {
 	Latest     *LatestUse
 }
 
-// LatestUse is the category and currency of a vendor's latest entry, of one kind or of either, by entry date, then creation time.
 type LatestUse struct {
 	CategoryID   uuid.UUID
 	CategoryName string
 	Currency     string
 }
 
-// NameTakenError is a rename to the key of another vendor, which the renamed one can be merged into instead.
 type NameTakenError struct {
 	Vendor Vendor
 }
@@ -63,7 +60,6 @@ func (e NameTakenError) Error() string {
 	return fmt.Sprintf("A vendor named “%s” already exists.", e.Vendor.Name)
 }
 
-// A nil field stays as it is.
 type Change struct {
 	Name     *string
 	Archived *bool
@@ -96,7 +92,6 @@ type Matches struct {
 	NearMatches []Vendor
 }
 
-// Search finds what the Vendor sheet offers for a typed name, an empty name listing every unarchived vendor; More → Vendors lists archived ones too.
 func Search(all []Vendor, name string, includeArchived bool) Matches {
 	key := namekey.Of(name)
 	m := Matches{Vendors: []Vendor{}, NearMatches: []Vendor{}}

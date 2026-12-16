@@ -19,7 +19,6 @@ import (
 
 const KeyLifetime = 24 * time.Hour
 
-// A RuleError is a request that breaks a rule of the domain; its message is shown to the user.
 type RuleError string
 
 func (e RuleError) Error() string { return string(e) }
@@ -53,11 +52,9 @@ type Entry struct {
 	EntryDate    time.Time
 	Note         string
 	CreatedAt    time.Time
-	// Converted is nil unless a list asked for a display currency and the entry date has a rate.
-	Converted *Converted
+	Converted    *Converted
 }
 
-// Converted is an amount in the display currency, rounded for display only (#10).
 type Converted struct {
 	Amount   int64
 	Currency string
@@ -122,7 +119,6 @@ func (c Change) normalized(kind category.Kind) (Change, error) {
 	return c, nil
 }
 
-// fingerprint tells a retry of a request from a different request under the same key.
 func (n NewEntry) fingerprint() []byte {
 	h := sha256.New()
 	h.Write([]byte(n.Kind))
@@ -149,9 +145,7 @@ func (n NewEntry) fingerprint() []byte {
 	return h.Sum(nil)
 }
 
-// A Filter narrows the list to the entries that match every field it sets; its zero value matches every entry.
 type Filter struct {
-	// Text matches the vendor name, category name or note, ignoring case and diacritics, and, when it is a number, the amount as typed.
 	Text        string
 	Kind        category.Kind
 	CategoryIDs []uuid.UUID
@@ -174,7 +168,6 @@ var (
 	groupedNumber = regexp.MustCompile(`^\d{1,3}(,\d{3})+(\.\d+)?$`)
 )
 
-// number is the text as a decimal number, with commas grouping thousands as the list shows amounts; empty when it does not read as one.
 func (f Filter) number() string {
 	// Amounts match ignoring their sign, so a typed sign, such as the list's "−" on a refund, is ignored too.
 	text := strings.TrimLeft(strings.TrimSpace(f.Text), "-−+")
@@ -189,7 +182,6 @@ func (f Filter) number() string {
 	}
 }
 
-// A Total is the number of matching entries of one kind and currency and the sum of their amounts as typed; refunds lower an expense total.
 type Total struct {
 	Kind     category.Kind
 	Currency string
@@ -206,7 +198,6 @@ type DayTotal struct {
 	Amount    int64
 }
 
-// A DisplayTotal sums one kind in the display currency; it is provisional when any of its amounts is.
 type DisplayTotal struct {
 	Converted
 
@@ -237,7 +228,6 @@ func typedTotals(days []DayTotal) []Total {
 	return out
 }
 
-// displayTotals answers each kind's total in the display currency, expense first; a kind with an amount that does not convert has none.
 func displayTotals(book *fx.RateBook, days []DayTotal, display string) ([]DisplayTotal, error) {
 	out := []DisplayTotal{}
 
@@ -318,7 +308,6 @@ func convertible(err error, step string) (bool, error) {
 	}
 }
 
-// Cursor is the position after the last entry of a page, in list order.
 type Cursor struct {
 	EntryDate time.Time
 	CreatedAt time.Time

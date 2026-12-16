@@ -313,7 +313,6 @@ type fakeTx struct{}
 
 func (fakeTx) InTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
-// fakeHasher "hashes" by prefixing, and counts verifications.
 type fakeHasher struct {
 	verifies     int
 	duringVerify func()

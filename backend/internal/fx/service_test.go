@@ -295,7 +295,6 @@ func TestConvertKeepsUsingStoredRatesWhileTheProviderFails(t *testing.T) {
 
 var errProviderDown = errors.New("provider is down")
 
-// storeRSDDaily stores one RSD rate a day for from through to.
 func (f *fixture) storeRSDDaily(t *testing.T, from, to string) {
 	t.Helper()
 

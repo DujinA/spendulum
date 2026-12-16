@@ -151,7 +151,6 @@ func TestOneUserNeverReadsAnotherUsersEntries(t *testing.T) {
 	}
 }
 
-// The startup rate backfill needs rates for every user's entries, so this one read is across users (#35).
 func TestEarliestEntryDateIsTheEarliestOfAnyUser(t *testing.T) {
 	f := newFixture(t)
 	svc := entry.NewService(entry.Deps{Repo: f.repo})

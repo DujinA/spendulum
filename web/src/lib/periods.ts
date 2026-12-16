@@ -1,6 +1,5 @@
 import { addDays } from "@/lib/dates";
 
-// All, the absence of a period, has no bounds.
 export type Period = "this-month" | "last-month" | "year-to-date" | "last-12-months" | "custom";
 
 export const periodLabels: Record<Period, string> = {
@@ -20,7 +19,6 @@ export interface DateRange {
   to?: string | undefined;
 }
 
-// The first day of the month n months after the one date is in.
 function monthStart(date: string, n = 0) {
   const [year = 0, month = 1] = date.split("-").map(Number);
   const index = year * 12 + month - 1 + n;
@@ -31,7 +29,6 @@ function monthEnd(date: string) {
   return addDays(monthStart(date, 1), -1);
 }
 
-// Presets cover whole calendar months of the user's time zone (#10); a custom range is to the day.
 export function periodRange(period: Period | undefined, today: string, custom: DateRange = {}): DateRange {
   switch (period) {
     case undefined:

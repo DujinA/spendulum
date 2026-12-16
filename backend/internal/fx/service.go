@@ -11,28 +11,21 @@ import (
 const maxDaysPerRequest = 92
 
 type RateProvider interface {
-	// Currencies lists the ISO codes of the currencies the provider has rates for.
 	Currencies(ctx context.Context) ([]string, error)
-	// Rates returns rates against EUR, each dated by the day it was published for.
 	Rates(ctx context.Context, from, to time.Time) ([]Rate, error)
 }
 
 type Repository interface {
 	SaveCurrencies(ctx context.Context, cs []Currency) error
 	Currencies(ctx context.Context) ([]Currency, error)
-	// SaveRates replaces a stored rate of the same currency and date.
 	SaveRates(ctx context.Context, rates []Rate) error
-	// LatestRates returns, for each currency that has one, its newest rate on or before the date.
 	LatestRates(ctx context.Context, currencies []string, on time.Time) ([]Rate, error)
-	// Rates returns every stored rate of the currencies dated from through to.
 	Rates(ctx context.Context, currencies []string, from, to time.Time) ([]Rate, error)
 	LastRateDate(ctx context.Context) (time.Time, bool, error)
-	// RateDates returns the distinct dates in [from, to] that have at least one stored rate.
 	RateDates(ctx context.Context, from, to time.Time) ([]time.Time, error)
 }
 
 type EntryDates interface {
-	// EarliestEntryDate is the earliest entry date of any user; false when there is no entry.
 	EarliestEntryDate(ctx context.Context) (time.Time, bool, error)
 }
 
@@ -68,7 +61,6 @@ func (s *Service) Supports(ctx context.Context, code string) (bool, error) {
 	return slices.ContainsFunc(cs, func(c Currency) bool { return c.Code == code }), nil
 }
 
-// Sync stores the provider's currencies and the rates from the last synced date through today.
 func (s *Service) Sync(ctx context.Context, today time.Time) error {
 	today = civil(today)
 	from := today
@@ -102,7 +94,6 @@ func (s *Service) Backfill(ctx context.Context, from, today time.Time) error {
 	return s.fetch(ctx, gaps)
 }
 
-// BackfillFromEarliestEntry runs at startup, so every entry date through today has a rate.
 func (s *Service) BackfillFromEarliestEntry(ctx context.Context, today time.Time) error {
 	today = civil(today)
 	from := today
@@ -142,7 +133,6 @@ func (s *Service) Convert(ctx context.Context, amount int64, from, to string, on
 	return NewRateBook(currencies, rates, last).Convert(amount, from, to, on)
 }
 
-// Book loads once the rates that convert amounts in these currencies dated from through to.
 func (s *Service) Book(ctx context.Context, currencies []string, from, to time.Time) (*RateBook, error) {
 	from, to = civil(from), civil(to)
 

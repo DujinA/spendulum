@@ -18,7 +18,6 @@ type deployRepo struct {
 	work   string
 }
 
-// newDeployRepo makes a bare origin with the prod overlay on master and a full clone of it.
 func newDeployRepo(t *testing.T) deployRepo {
 	t.Helper()
 
@@ -38,7 +37,6 @@ func newDeployRepo(t *testing.T) deployRepo {
 	return r
 }
 
-// pushCommit lands a commit on origin's master from another clone and returns its sha.
 func (r deployRepo) pushCommit(t *testing.T, file string) string {
 	t.Helper()
 

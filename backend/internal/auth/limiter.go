@@ -72,7 +72,6 @@ func (l *Limiter) prune(key string, now time.Time) []time.Time {
 	return times[i:]
 }
 
-// Keys whose attempts all expired go away, so guesses at many emails cannot grow the map without bound.
 func (l *Limiter) sweep(now time.Time) {
 	if now.Sub(l.lastSweep) < loginWindow {
 		return

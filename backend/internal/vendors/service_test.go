@@ -14,7 +14,6 @@ import (
 	"github.com/DujinA/spendulum/backend/internal/vendors"
 )
 
-// failingDelete is the real repository, except that deleting a vendor fails after everything before it ran.
 type failingDelete struct {
 	*vendors.Postgres
 }

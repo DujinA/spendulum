@@ -55,7 +55,6 @@ function inOrder(list: Category[], { kind, ids }: CategoryOrder) {
   return kinds.flatMap((k) => all.filter((c) => c.kind === k.kind));
 }
 
-// The list shows the new order at once and puts the old one back if saving fails.
 function useReorder() {
   const api = useApi();
   const queryClient = useQueryClient();

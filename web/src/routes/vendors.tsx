@@ -31,7 +31,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-// The server answers 409 and 422 with a detail written for the user.
 function errorMessage(error: Error) {
   if (error instanceof ApiError && error.status === 409) return error.message;
   return saveError(error);

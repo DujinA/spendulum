@@ -115,7 +115,6 @@ func TestTheE2EStubServesFixedRatesTheFrankfurterAdapterReads(t *testing.T) {
 	}
 }
 
-// stubProvider answers each path with its fixed body.
 func stubProvider(t *testing.T, bodies map[string]string) *httptest.Server {
 	t.Helper()
 

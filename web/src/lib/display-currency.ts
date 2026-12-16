@@ -5,7 +5,6 @@ import type { Currency } from "@/lib/money";
 // Remembered on this device only (ADR 0007); without a choice, totals follow the primary currency.
 const storageKey = "spendulum.displayCurrency";
 
-// A remembered currency the rate provider no longer supports falls back to the primary currency.
 function storedDisplayCurrency(currencies: Currency[]): string | undefined {
   const code = localStorage.getItem(storageKey);
   return currencies.find((c) => c.code === code)?.code;

@@ -18,7 +18,6 @@ func (a *app) changeVendor(t *testing.T, o owner, id, body string) response {
 	return a.do(t, request{method: http.MethodPatch, path: "/api/vendors/" + id, json: body, cookie: o.cookie})
 }
 
-// managedVendors lists what More → Vendors shows for the typed name: archived vendors too, with use counts of either kind.
 func (a *app) managedVendors(t *testing.T, o owner, name string) []vendorJSON {
 	t.Helper()
 
@@ -43,7 +42,6 @@ func (a *app) managedVendors(t *testing.T, o owner, name string) []vendorJSON {
 	return m.Vendors
 }
 
-// listed reads vendors as "name count", with " (archived)" after an archived one.
 func listed(vs []vendorJSON) []string {
 	out := make([]string, len(vs))
 	for i, v := range vs {
@@ -92,7 +90,6 @@ func decodeVendor(t *testing.T, res response) vendorJSON {
 	return v
 }
 
-// entryVendorName answers the vendor name the entry is read back with, or "" without one.
 func (a *app) entryVendorName(t *testing.T, o owner, id string) string {
 	t.Helper()
 

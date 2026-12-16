@@ -85,7 +85,6 @@ func (p *Postgres) ReplaceVendor(ctx context.Context, userID, from, to uuid.UUID
 	return nil
 }
 
-// changedOne answers ErrNotFound when the statement changed none of the user's entries.
 func changedOne(n int64, err error, action string) error {
 	switch {
 	case err != nil:
@@ -195,7 +194,6 @@ func matching(userID uuid.UUID, f Filter) gen.EntryDayTotalsParams {
 	}
 }
 
-// containing is a LIKE pattern for text anywhere in a value, its own wildcards taken literally; nil for no text.
 func containing(text string) *string {
 	text = strings.TrimSpace(text)
 	if text == "" {

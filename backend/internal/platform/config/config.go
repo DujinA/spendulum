@@ -24,9 +24,8 @@ type Config struct {
 	// Off only where the app is served over plain HTTP to a host other than localhost, such as the e2e compose.
 	CookieSecure bool `env:"SPENDULUM_COOKIE_SECURE" envDefault:"true"`
 	// Peers whose X-Forwarded-For names the client IP (ADR 0002: only Caddy).
-	TrustedProxies []netip.Prefix `env:"SPENDULUM_TRUSTED_PROXIES"`
-	// Frankfurter v2 (#5); tests and e2e point it at a local stub.
-	RateProviderURL string `env:"SPENDULUM_RATE_PROVIDER_URL" envDefault:"https://api.frankfurter.dev/v2"`
+	TrustedProxies  []netip.Prefix `env:"SPENDULUM_TRUSTED_PROXIES"`
+	RateProviderURL string         `env:"SPENDULUM_RATE_PROVIDER_URL" envDefault:"https://api.frankfurter.dev/v2"`
 }
 
 type VarError struct {

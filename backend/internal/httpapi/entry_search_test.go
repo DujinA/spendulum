@@ -37,7 +37,6 @@ func (a *app) entrySummary(t *testing.T, o owner, query url.Values) summaryJSON 
 	return s
 }
 
-// record creates an entry and answers its id and vendor id.
 func (a *app) record(t *testing.T, o owner, body string) (id, vendorID string) {
 	t.Helper()
 

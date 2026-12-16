@@ -28,7 +28,6 @@ export function EntryFilters({
 }: {
   open: boolean;
   search: EntriesSearch;
-  // The filtered vendor's name from the listed entries, for a vendor the picker does not offer.
   vendorName: string | undefined;
   onChange: (change: (latest: EntriesSearch) => EntriesSearch) => void;
   onClose: () => void;
