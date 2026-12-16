@@ -112,6 +112,14 @@ export function entrySummaryQuery(api: ApiClient, filter: EntryFilter) {
   });
 }
 
+export async function exportEntries(api: ApiClient, filter: EntryFilter) {
+  const { data, error, response } = await api.GET("/api/entries/export", { params: { query: filter }, parseAs: "blob" });
+  if (!data) throw apiError(response, error);
+  // The server names the file, because it decides "today" in the user's time zone.
+  const name = /filename="(.+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
+  return new File([data], name ?? "spendulum-entries.csv", { type: "text/csv" });
+}
+
 export async function createEntry(api: ApiClient, idempotencyKey: string, body: NewEntry) {
   const { data, error, response } = await api.POST("/api/entries", {
     params: { header: { "Idempotency-Key": idempotencyKey } },
