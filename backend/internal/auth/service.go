@@ -61,7 +61,6 @@ type StartedSession struct {
 	Session Session
 }
 
-// CreateAccount creates the user, their default settings and the Other categories in one transaction.
 func (s *Service) CreateAccount(ctx context.Context, email, password string) (uuid.UUID, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {

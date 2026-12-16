@@ -136,7 +136,6 @@ func TestUpdateKeepsAnEntrysOwnCurrencyEvenWhenTheProviderNoLongerListsIt(t *tes
 	}
 }
 
-// rsdRates prices one euro at 117.00 RSD on 2026-03-02 and 117.50 RSD on 2026-03-03, the last synced date, and one euro at 1.10 USD on both.
 func rsdRates(t *testing.T) *fakeRates {
 	t.Helper()
 

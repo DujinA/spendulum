@@ -120,7 +120,6 @@ func TestCreateSessionAfterThePasswordChangedStartsNoSession(t *testing.T) {
 	}
 }
 
-// The login verified the old password before the reset; its session must not outlive the reset.
 func TestALoginRacingAPasswordResetStartsNoSession(t *testing.T) {
 	d := dbtest.Open(t)
 	repo := auth.NewPostgres(d.Queries())

@@ -148,7 +148,6 @@ func withDatabase(rawURL, name string) string {
 	return u.String()
 }
 
-// NewUser inserts a user with a fake email, for tests of tables that reference users.
 func NewUser(tb testing.TB, q *gen.Queries) uuid.UUID {
 	tb.Helper()
 
@@ -162,7 +161,6 @@ func NewUser(tb testing.TB, q *gen.Queries) uuid.UUID {
 	return id
 }
 
-// Open opens a fresh migrated database and closes it when the test ends.
 func Open(tb testing.TB) *db.DB {
 	tb.Helper()
 

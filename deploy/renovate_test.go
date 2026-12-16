@@ -136,7 +136,6 @@ func TestRenovateReadsHelmChartsFromTheArgoCDApplications(t *testing.T) {
 	}
 }
 
-// customDeps applies the custom regex managers to a file, as Renovate does, and returns depName → currentValue.
 func (c renovateConfig) customDeps(t *testing.T, file string) map[string]string {
 	t.Helper()
 

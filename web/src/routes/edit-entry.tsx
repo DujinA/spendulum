@@ -33,7 +33,6 @@ import { useBackToEntries } from "@/lib/navigation";
 import { useUndoToasts } from "@/lib/undo-toasts";
 import { cn } from "@/lib/utils";
 
-// The amount is read in the currency the form has now, which the user may change.
 function entryForm(currencies: Currency[]) {
   return z
     .object({

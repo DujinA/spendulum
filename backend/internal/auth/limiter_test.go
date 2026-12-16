@@ -37,7 +37,6 @@ func TestLimiterForgetsAttemptsOlderThan15Minutes(t *testing.T) {
 		l.Attempt("k", t0().Add(time.Duration(i)*4*time.Minute))
 	}
 
-	// At t0+16m the attempt at t0 is outside the window: 4 remain.
 	if wait := l.Attempt("k", t0().Add(16*time.Minute)); wait != 0 {
 		t.Errorf("wait = %s, want 0", wait)
 	}

@@ -13,7 +13,6 @@ import (
 	"github.com/DujinA/spendulum/backend/internal/platform/db/dbtest"
 )
 
-// add records e with defaults for what it leaves empty: a 10.00 RSD expense on 2026-03-02.
 func (f fixture) add(t *testing.T, userID uuid.UUID, e entry.Entry) uuid.UUID {
 	t.Helper()
 

@@ -35,7 +35,6 @@ export function isAmountKey(key: string) {
   return /^[0-9.,]$/.test(key) || key === "Backspace";
 }
 
-// The amount as typed on the keypad: digits, then at most one "." and the currency's minor units.
 export function pressKey(typed: string, key: string, currency: Currency) {
   if (key === "Backspace") return typed.slice(0, -1);
 
@@ -65,13 +64,11 @@ export function formatTyped(typed: string) {
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
-// Every minor digit, so the keypad and the edit form start from the stored amount: 178080 in RSD is "1780.80".
 export function toTyped(amount: number, currency: Currency) {
   const { whole, fraction } = splitDigits(amount, currency.minorUnits);
   return currency.minorUnits > 0 ? `${whole}.${fraction}` : whole;
 }
 
-// Minor units of a typed amount, with "." or "," before at most the currency's minor digits; undefined when it is not one.
 const typedAmount = new RegExp(`^(\\d{1,${String(maxIntegerDigits)}})(?:[.,](\\d*))?$`);
 
 export function parseAmount(text: string, currency: Currency) {
@@ -82,7 +79,6 @@ export function parseAmount(text: string, currency: Currency) {
   return Number(whole + fraction.padEnd(currency.minorUnits, "0"));
 }
 
-// The amount typed in one currency, cut to another's minor units when the currency changes: "12.50" in JPY is "12".
 export function fitTyped(typed: string, currency: Currency) {
   const [whole = "", fraction] = typed.split(".");
   if (fraction === undefined) return typed;

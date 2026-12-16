@@ -45,7 +45,6 @@ func rejectCrossOrigin(next http.Handler) http.Handler {
 	return c.Handler(next)
 }
 
-// Neither the browser nor the service worker may keep API or probe responses.
 func noStoreOutsideSPA(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isAPI(r.URL.Path) || r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {

@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { expect, type Page } from "@playwright/test";
 
-// The operator creates this account with `spendulum user create` before the tests run (Taskfile e2e).
 export const email = process.env.E2E_EMAIL ?? "";
 export const password = process.env.E2E_PASSWORD ?? "";
 

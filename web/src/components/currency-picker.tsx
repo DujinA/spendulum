@@ -7,7 +7,6 @@ import { EntrySheet } from "@/components/entry-sheet";
 import { currencyChoices, currencyLabel } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-// Highlighted while the entry is in another currency than the primary one.
 export function CurrencyButton({
   code,
   primaryCurrency,

@@ -321,7 +321,6 @@ func closedPort(t *testing.T) string {
 	return freeAddr(t)
 }
 
-// blackhole returns the address of a listener that accepts connections and never answers.
 func blackhole(t *testing.T) string {
 	t.Helper()
 

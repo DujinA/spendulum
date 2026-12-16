@@ -19,7 +19,6 @@ function problem(status: number, title: string, detail: string, headers: Record<
   );
 }
 
-// A fake session API: one account, logged out until it logs in.
 export function fakeSessionApi({ loggedIn }: { loggedIn: boolean }) {
   const state = { loggedIn, logins: 0, logouts: 0 };
 
@@ -86,11 +85,9 @@ export interface FakeEntriesOptions {
   categories?: Category[];
   entries?: Entry[];
   pageSize?: number;
-  // Each kind's vendors as the server ranks them, with that kind's use.
   vendors?: Partial<Record<Kind, Vendor[]>>;
   // The server's near-matches for a typed name; the fake does not compute them.
   nearMatches?: Record<string, Vendor[]>;
-  // The currencies of the user's entries, most recently recorded first.
   recentCurrencies?: string[];
   // Units of each currency one euro buys on every date, through lastRateDate; later dates are provisional.
   perEUR?: Record<string, number>;
@@ -120,7 +117,6 @@ function fakeConversion(
 
 let nextVendorId = 1;
 
-// Without an entryCount, the vendor has no deleted entries.
 export function fakeVendor(fields: Partial<Vendor> & Pick<Vendor, "name">): Vendor {
   const id = `0195f3a2-0000-7000-8000-${String(nextVendorId++).padStart(12, "0")}`;
   const useCount = fields.useCount ?? 0;
@@ -155,7 +151,6 @@ export function fakeEntry(fields: Partial<Entry> & Pick<Entry, "entryDate">): En
   };
 }
 
-// A fake entries API: lists newest entry date first in pages, records each create, edit, delete and restore, and hides deleted entries.
 export function fakeEntriesApi({
   settings = { primaryCurrency: "RSD", timeZone: "Europe/Belgrade" },
   categories = [groceries, eatingOut, otherExpense, salary, otherIncome],
@@ -176,7 +171,6 @@ export function fakeEntriesApi({
     restores: [] as string[],
     deleted: new Set<string>(),
     vendorSearches: [] as { kind: string | null; name: string | null }[],
-    // Holds every vendor search response until the returned function is called.
     holdVendorSearches() {
       let release: () => void = () => undefined;
       vendorsHeld = new Promise<void>((resolve) => {
@@ -187,7 +181,6 @@ export function fakeEntriesApi({
         release();
       };
     },
-    // Holds every restore response until the returned function is called.
     holdRestores() {
       let release: () => void = () => undefined;
       restoresHeld = new Promise<void>((resolve) => {
@@ -205,7 +198,6 @@ export function fakeEntriesApi({
     failCreates: 0,
     failDeletes: 0,
     failRestores: 0,
-    // Holds every list response until the returned function is called.
     holdLists() {
       let release: () => void = () => undefined;
       held = new Promise<void>((resolve) => {
@@ -394,7 +386,6 @@ export function fakeEntriesApi({
   return state;
 }
 
-// Lowercase without diacritics, so "soljica" finds "Šoljica".
 function searchKey(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLowerCase();
 }
@@ -429,11 +420,9 @@ function nameKey(name: string) {
 
 export interface FakeCategoriesOptions {
   categories?: Category[];
-  // Ids of categories that have entries, so deleting them answers 409.
   inUse?: string[];
 }
 
-// A fake categories API that keeps its own state: expense categories first, each kind in manual order.
 export function fakeCategoriesApi({
   categories = [groceries, eatingOut, otherExpense, oldHobby, salary, otherIncome],
   inUse = [],
@@ -445,7 +434,6 @@ export function fakeCategoriesApi({
     orders: [] as CategoryOrder[],
     deletes: [] as string[],
     failOrders: 0,
-    // Holds every order response until the returned function is called.
     holdOrders() {
       let release: () => void = () => undefined;
       heldOrders = new Promise<void>((resolve) => {
@@ -524,11 +512,10 @@ type VendorMerge = components["schemas"]["VendorMerge"];
 type VendorNameTaken = components["schemas"]["VendorNameTaken"];
 
 export interface FakeVendorsOptions {
-  // Each vendor with its use count of either kind.
   vendors?: Vendor[];
 }
 
-// A fake vendors API that keeps its own state, for More → Vendors and the Vendor sheet; use counts ignore the kind.
+// Use counts ignore the kind.
 export function fakeVendorsApi({ vendors = [] }: FakeVendorsOptions = {}) {
   const state = {
     vendors: vendors.map((v) => ({ ...v })),

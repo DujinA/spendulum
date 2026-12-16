@@ -22,7 +22,6 @@ type Currency struct {
 	MinorUnits int
 }
 
-// A Rate is how many units of Currency one euro buys on Date.
 type Rate struct {
 	Currency string
 	Date     time.Time
@@ -31,14 +30,12 @@ type Rate struct {
 
 type Conversion struct {
 	// Minor units of Currency at full precision; Round it only for display.
-	Amount   *big.Rat
-	Currency string
-	// The date of the rate used; for a cross rate, the older of its two rates. Zero when nothing was converted.
+	Amount      *big.Rat
+	Currency    string
 	RateDate    time.Time
 	Provisional bool
 }
 
-// A RateBook converts with the rates it was given and never fetches any.
 type RateBook struct {
 	currencies map[string]Currency
 	rates      map[string][]Rate
@@ -74,7 +71,6 @@ func (b *RateBook) Supports(code string) bool {
 	return ok
 }
 
-// Convert uses each currency's latest rate on or before the entry date; past the last synced date it is provisional.
 func (b *RateBook) Convert(amount int64, from, to string, on time.Time) (Conversion, error) {
 	if from == to {
 		return Conversion{Amount: new(big.Rat).SetInt64(amount), Currency: to}, nil
@@ -220,7 +216,6 @@ func missing(have []time.Time, from, to time.Time) []dateRange {
 	return out
 }
 
-// civil drops the time of day: rates and entry dates are calendar days.
 func civil(t time.Time) time.Time {
 	y, m, d := t.Date()
 

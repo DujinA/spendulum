@@ -44,7 +44,6 @@ function setup(path = "/entries") {
   return { api, app };
 }
 
-// Each row's title: the vendor, or the category when it has none.
 async function titles() {
   const main = await screen.findByRole("main");
   return within(main)

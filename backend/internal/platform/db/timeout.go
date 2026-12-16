@@ -10,15 +10,12 @@ import (
 	"github.com/DujinA/spendulum/backend/internal/platform/db/gen"
 )
 
-// timeoutDBTX gives each call its own deadline. The deadline must outlive the call
-// for Query and QueryRow, because rows are read after they return, so their cancel
-// runs when the rows are closed or the row is scanned.
+// Query and QueryRow return before their rows are read, so their cancel runs on Close or Scan.
 type timeoutDBTX struct {
 	db      gen.DBTX
 	timeout time.Duration
 }
 
-// A call inside InTx runs in its transaction.
 func (t timeoutDBTX) conn(ctx context.Context) gen.DBTX {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx

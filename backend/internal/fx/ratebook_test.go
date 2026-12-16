@@ -206,7 +206,6 @@ func TestConvertIsProvisionalExactlyAfterTheLastSyncedDate(t *testing.T) {
 	})
 }
 
-// genBook draws daily rates for every test currency over 60 days and returns the last one as the last synced date.
 func genBook(t *rapid.T) (*fx.RateBook, time.Time) {
 	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 

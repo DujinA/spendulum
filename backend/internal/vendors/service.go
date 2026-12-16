@@ -13,16 +13,11 @@ import (
 )
 
 type Repository interface {
-	// List answers every vendor of the user, archived or not, with its use for entries of the kind, or of either kind for "".
 	List(ctx context.Context, userID uuid.UUID, kind category.Kind) ([]Vendor, error)
-	// Use answers the id of the user's vendor with v's key, unarchived, and creates v when there is none.
 	Use(ctx context.Context, userID uuid.UUID, v Vendor) (uuid.UUID, error)
-	// Get answers the vendor with its use count of either kind, or ErrNotFound.
 	Get(ctx context.Context, userID, id uuid.UUID) (Vendor, error)
 	ByKey(ctx context.Context, userID uuid.UUID, key string) (Vendor, error)
-	// Update writes name, key and archived; it answers ErrNotFound, or errNameTaken when another vendor has the key.
 	Update(ctx context.Context, userID uuid.UUID, v Vendor) error
-	// Delete answers ErrInUse while any entry, a deleted one too, has the vendor.
 	Delete(ctx context.Context, userID, id uuid.UUID) error
 }
 
@@ -73,7 +68,6 @@ func (s *Service) Use(ctx context.Context, userID uuid.UUID, name string) (uuid.
 	return s.d.Repo.Use(ctx, userID, Vendor{ID: id, Name: name, Key: key}) //nolint:wrapcheck // the repository already says what failed
 }
 
-// Update renames, archives or unarchives the vendor; its entries name it by id, so they follow a rename.
 func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, ch Change) (Vendor, error) {
 	v, err := s.d.Repo.Get(ctx, userID, id)
 	if err != nil {
@@ -110,7 +104,6 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	return s.d.Repo.Delete(ctx, userID, id) //nolint:wrapcheck // ErrNotFound and ErrInUse must reach the caller as is
 }
 
-// Merge folds the vendor into the survivor in one transaction: the survivor takes every entry, deleted ones too, and the vendor stops existing.
 func (s *Service) Merge(ctx context.Context, userID, id, survivorID uuid.UUID) error {
 	err := s.d.Tx.InTx(ctx, func(ctx context.Context) error {
 		// Another user's vendor answers ErrNotFound before any rule, so it never shows it exists.

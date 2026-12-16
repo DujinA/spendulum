@@ -20,7 +20,6 @@ async function openVendors(options: FakeVendorsOptions = {}) {
   return { fake, router };
 }
 
-// Waits until the lists show the server's answer for the typed name.
 async function settled() {
   await waitFor(() => {
     expect(screen.getByRole("region", { name: "Results" })).toHaveAttribute("aria-busy", "false");

@@ -39,7 +39,6 @@ WHERE e.user_id = @user_id AND e.deleted_at IS NULL
 ORDER BY e.entry_date DESC, e.created_at DESC, e.id DESC
 LIMIT @max_rows;
 
--- The entries Entries lists for the same filter, counted and summed per kind, currency and entry date as typed.
 -- name: EntryDayTotals :many
 SELECT e.kind, e.currency, e.entry_date, count(*) AS entry_count, sum(e.amount)::bigint AS total
 FROM entries e

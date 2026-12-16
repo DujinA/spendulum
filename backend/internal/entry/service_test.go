@@ -443,7 +443,6 @@ func (f *fakeRepo) EarliestEntryDate(context.Context) (time.Time, bool, error) {
 	return time.Time{}, false, nil
 }
 
-// List ignores the filter and the cursor: newest entry date first, then newest created first.
 func (f *fakeRepo) List(_ context.Context, _ uuid.UUID, _ entry.Filter, _ *entry.Cursor, limit int) ([]entry.Entry, error) {
 	var out []entry.Entry
 
@@ -460,7 +459,6 @@ func (f *fakeRepo) List(_ context.Context, _ uuid.UUID, _ entry.Filter, _ *entry
 	return out[:min(limit, len(out))], nil
 }
 
-// DayTotals ignores the filter.
 func (f *fakeRepo) DayTotals(ctx context.Context, userID uuid.UUID, filter entry.Filter) ([]entry.DayTotal, error) {
 	entries, _ := f.List(ctx, userID, filter, nil, len(f.entries))
 

@@ -2,7 +2,6 @@ import type { EntryFilter, Kind } from "@/api/entries";
 import { addDays } from "@/lib/dates";
 import { isPeriod, periodRange, type Period } from "@/lib/periods";
 
-// The entry list's search and filters as the URL keeps them; an absent field is not active.
 export interface EntriesSearch {
   q?: string | undefined;
   kind?: Kind | undefined;
@@ -50,12 +49,10 @@ export function isFiltered(search: EntriesSearch) {
   return Object.values(search).some((value) => value !== undefined);
 }
 
-// The filters set in the panel, which leaves out the search text.
 export function filterCount(search: EntriesSearch) {
   return [search.kind, search.category, search.vendor, search.period, search.refunds].filter((f) => f !== undefined).length;
 }
 
-// The API's search and filters; a period preset becomes entry dates around today in the user's time zone.
 export function entryFilter(search: EntriesSearch, today: string): EntryFilter {
   const { from, to } = periodRange(search.period, today, search);
   return {

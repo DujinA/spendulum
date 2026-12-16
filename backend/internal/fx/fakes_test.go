@@ -36,7 +36,6 @@ type fakeProvider struct {
 	err        error
 	requests   []request
 	calls      []time.Time
-	// The first rates request whose range holds this date fails.
 	failOnceOn time.Time
 }
 

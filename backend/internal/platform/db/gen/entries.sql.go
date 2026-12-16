@@ -315,7 +315,6 @@ type EntryDayTotalsRow struct {
 	Total      int64
 }
 
-// The entries Entries lists for the same filter, counted and summed per kind, currency and entry date as typed.
 func (q *Queries) EntryDayTotals(ctx context.Context, arg EntryDayTotalsParams) ([]EntryDayTotalsRow, error) {
 	rows, err := q.db.Query(ctx, entryDayTotals,
 		arg.UserID,

@@ -14,7 +14,6 @@ const (
 	maxRetry   = time.Hour
 )
 
-// Scheduler backfills and syncs in-process: at startup, then daily at 17:00 Europe/Berlin.
 type Scheduler struct {
 	svc    *Service
 	logger *slog.Logger
@@ -52,7 +51,6 @@ func (s *Scheduler) backfillAndSync(ctx context.Context, today time.Time) error 
 	return errors.Join(backfillErr, s.svc.Sync(ctx, today))
 }
 
-// untilDone retries a failed run with doubling waits, and leaves the rest to the run scheduled at deadline.
 func (s *Scheduler) untilDone(ctx context.Context, run string, deadline time.Time, fn func(ctx context.Context, today time.Time) error) {
 	wait := firstRetry
 
