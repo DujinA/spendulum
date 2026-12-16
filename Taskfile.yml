@@ -93,10 +93,11 @@ tasks:
       - go test ./...
 
   test:
-    desc: Go tests with the race detector (Docker runs PostgreSQL) and Vitest
+    desc: Go tests with the race detector (Docker runs PostgreSQL), Vitest and the map script tests
     cmds:
       - task: test:go
       - task: test:web
+      - task: test:map
 
   test:go:
     desc: Go tests with the race detector; Docker runs PostgreSQL
@@ -109,6 +110,11 @@ tasks:
     deps: [install]
     cmds:
       - pnpm --filter @spendulum/web test
+
+  test:map:
+    desc: Tests of the project map script
+    cmds:
+      - node --test scripts/map.test.mjs
 
   build:web:
     desc: Type-check and build the web app with Vite
@@ -163,6 +169,15 @@ tasks:
     internal: true
     cmds:
       - pnpm --filter @spendulum/web dev
+
+  map:
+    desc: Build the project map from the GitHub issues and open it in the browser (needs gh, logged in)
+    cmds:
+      - node scripts/map.mjs
+      - cmd: xdg-open map.html
+        platforms: [linux]
+      - cmd: open map.html
+        platforms: [darwin]
 
   build:
     desc: Build the image
