@@ -41,3 +41,29 @@ func (q *Queries) Settings(ctx context.Context, userID uuid.UUID) (SettingsRow, 
 	err := row.Scan(&i.PrimaryCurrency, &i.TimeZone)
 	return i, err
 }
+
+const updateSettings = `-- name: UpdateSettings :one
+UPDATE settings SET
+    primary_currency = coalesce($1, primary_currency),
+    time_zone = coalesce($2, time_zone)
+WHERE user_id = $3
+RETURNING primary_currency, time_zone
+`
+
+type UpdateSettingsParams struct {
+	PrimaryCurrency *string
+	TimeZone        *string
+	UserID          uuid.UUID
+}
+
+type UpdateSettingsRow struct {
+	PrimaryCurrency string
+	TimeZone        string
+}
+
+func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) (UpdateSettingsRow, error) {
+	row := q.db.QueryRow(ctx, updateSettings, arg.PrimaryCurrency, arg.TimeZone, arg.UserID)
+	var i UpdateSettingsRow
+	err := row.Scan(&i.PrimaryCurrency, &i.TimeZone)
+	return i, err
+}

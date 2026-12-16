@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	_ "time/tzdata" // a base image may lack the alias zones browsers list, such as Asia/Calcutta
 
 	"github.com/DujinA/spendulum/backend/internal/platform/config"
 	"github.com/DujinA/spendulum/backend/internal/platform/logging"

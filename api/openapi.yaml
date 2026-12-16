@@ -101,6 +101,39 @@ paths:
                 $ref: "#/components/schemas/Settings"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      operationId: updateSettings
+      summary: Change the primary currency or the time zone
+      description: |
+        Changes only the fields sent and answers all settings. Entries already
+        recorded keep their amount and currency.
+
+        The primary currency must be one that `GET /api/currencies` lists. The
+        current primary currency is always accepted, even when it is not
+        listed. An unsupported currency or an unknown time zone answers 422
+        and changes nothing.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsChange"
+      responses:
+        "200":
+          description: The settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableContent"
   /api/categories:
     get:
       operationId: listCategories
@@ -865,6 +898,15 @@ components:
         timeZone:
           type: string
           description: The IANA time zone that decides "today".
+    SettingsChange:
+      type: object
+      properties:
+        primaryCurrency:
+          type: string
+          description: The ISO 4217 code of a supported currency.
+        timeZone:
+          type: string
+          description: An IANA time zone name, such as `Europe/Belgrade`. Aliases such as `Asia/Calcutta` are accepted.
     Currency:
       type: object
       required: [code, minorUnits]

@@ -49,7 +49,17 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the primary currency or the time zone
+         * @description Changes only the fields sent and answers all settings. Entries already
+         *     recorded keep their amount and currency.
+         *
+         *     The primary currency must be one that `GET /api/currencies` lists. The
+         *     current primary currency is always accepted, even when it is not
+         *     listed. An unsupported currency or an unknown time zone answers 422
+         *     and changes nothing.
+         */
+        patch: operations["updateSettings"];
         trace?: never;
     };
     "/api/categories": {
@@ -470,6 +480,12 @@ export interface components {
             primaryCurrency: string;
             /** @description The IANA time zone that decides "today". */
             timeZone: string;
+        };
+        SettingsChange: {
+            /** @description The ISO 4217 code of a supported currency. */
+            primaryCurrency?: string;
+            /** @description An IANA time zone name, such as `Europe/Belgrade`. Aliases such as `Asia/Calcutta` are accepted. */
+            timeZone?: string;
         };
         Currency: {
             /** @description The ISO 4217 code. */
@@ -898,6 +914,34 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsChange"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
         };
     };
     listCategories: {

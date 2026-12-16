@@ -40,3 +40,12 @@ func (p *Postgres) Get(ctx context.Context, userID uuid.UUID) (Settings, error) 
 
 	return Settings{PrimaryCurrency: row.PrimaryCurrency, TimeZone: row.TimeZone}, nil
 }
+
+func (p *Postgres) Update(ctx context.Context, userID uuid.UUID, c Change) (Settings, error) {
+	row, err := p.q.UpdateSettings(ctx, gen.UpdateSettingsParams{UserID: userID, PrimaryCurrency: c.PrimaryCurrency, TimeZone: c.TimeZone})
+	if err != nil {
+		return Settings{}, fmt.Errorf("settings: update: %w", err)
+	}
+
+	return Settings{PrimaryCurrency: row.PrimaryCurrency, TimeZone: row.TimeZone}, nil
+}

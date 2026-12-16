@@ -57,7 +57,8 @@ func newApp(t *testing.T, opts ...appOption) *app {
 	d := dbtest.Open(t)
 	a := &app{db: d, logs: &syncBuffer{}, now: time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)}
 	logger := slog.New(slog.NewJSONHandler(a.logs, nil))
-	settingsSvc := settings.NewService(settings.NewPostgres(d.Queries()))
+	fxSvc := fx.NewService(fx.Deps{Repo: fx.NewPostgres(d.Queries())})
+	settingsSvc := settings.NewService(settings.Deps{Repo: settings.NewPostgres(d.Queries()), Currencies: fxSvc})
 	categoryRepo := category.NewPostgres(d.Queries())
 	categorySvc := category.NewService(category.Deps{Repo: categoryRepo, Keys: categoryRepo, Tx: d, Now: a.clock})
 
@@ -69,7 +70,6 @@ func newApp(t *testing.T, opts ...appOption) *app {
 			return entrySvc.ReplaceVendor(ctx, userID, from, to)
 		},
 	})
-	fxSvc := fx.NewService(fx.Deps{Repo: fx.NewPostgres(d.Queries())})
 	entryRepo := entry.NewPostgres(d.Queries())
 	entrySvc = entry.NewService(entry.Deps{
 		Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Rates: fxSvc, Now: a.clock,
