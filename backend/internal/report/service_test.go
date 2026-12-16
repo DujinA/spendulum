@@ -290,13 +290,13 @@ func TestCategoriesKeepTheirOrderAndAnArchivedOneIsListedOnlyWithAnEntryInThePer
 	}
 }
 
-func TestMonthsRunFromTheFirstEntryWithTheEmptyOnesAndEndWithTheCurrentMonthOrTheLastEntry(t *testing.T) {
+func TestMonthsCoverThePeriodWithTheEmptyOnesAndEndWithTheCurrentMonthOrTheLastEntry(t *testing.T) {
 	for name, tc := range map[string]struct {
 		from, to, entries string
 		want              []string
 	}{
 		"an empty month between":           {"", "", "2025-12-10 100, 2026-02-10 50", []string{"2025-12 100", "2026-01 0", "2026-02 50", "2026-03 0"}},
-		"before the first entry":           {"0002-01-01", "2026-02-28", "2026-01-10 100", []string{"2026-01 100", "2026-02 0"}},
+		"before the first entry":           {"2025-11-15", "2026-02-28", "2026-01-10 100", []string{"2025-11 0", "2025-12 0", "2026-01 100", "2026-02 0"}},
 		"partial months of a custom range": {"2026-01-15", "2026-02-10", "2026-01-10 1, 2026-01-20 2, 2026-02-10 3, 2026-02-11 4", []string{"2026-01 2", "2026-02 3"}},
 		"after the current month":          {"2026-02-01", "9999-12-31", "2026-02-10 100", []string{"2026-02 100", "2026-03 0"}},
 		"through a future entry":           {"2026-03-01", "9999-12-31", "2026-03-01 1, 2026-05-10 5", []string{"2026-03 1", "2026-04 0", "2026-05 5"}},

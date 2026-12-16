@@ -163,9 +163,8 @@ type Dashboard struct {
 	From openapi_types.Date `json:"from"`
 
 	// Months The calendar months of the period, oldest first, each with its
-	// entries in the period. Months before the user's first entry are
-	// left out, and so are months after the current one that follow the
-	// period's last entry.
+	// entries in the period. Months after the current one are listed
+	// only up to the period's last entry.
 	Months []MonthTotals `json:"months"`
 
 	// To The last day of the period.

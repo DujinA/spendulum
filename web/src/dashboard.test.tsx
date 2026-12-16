@@ -121,6 +121,17 @@ describe("dashboard periods", () => {
     expect(searches.map(asked)).toEqual([range]);
   });
 
+  it("moves a preset on when the app comes back in a later month", async () => {
+    const { searches } = await openDashboard("/?period=last-month", february);
+
+    vi.setSystemTime(new Date("2026-04-01T08:30:00Z"));
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(searches.map(asked).at(-1)).toEqual(["2026-03-01", "2026-03-31"]);
+    });
+  });
+
   it("starts Custom on the days shown and keeps its range in the URL, to the day", async () => {
     const { router, searches } = await openDashboard("/?period=last-month", february);
 
@@ -257,12 +268,16 @@ describe("dashboard categories", () => {
     });
   });
 
-  it("says there is no entry instead of listing empty categories", async () => {
-    await openDashboard("/", { categories: [fakeCategoryTotals(groceries, fakeFigure(0), { soFar: fakeFigure(0) })] });
+  it("says so when the period has no entries, and lists its categories at zero without a chart of nothing", async () => {
+    await openDashboard("/?period=year-to-date", {
+      categories: [fakeCategoryTotals(groceries, fakeFigure(0), { soFar: fakeFigure(0) })],
+      months: [{ month: "2026-01-01", totals: fakeTotals(0, 0) }],
+    });
 
     expect(card("Income")).toHaveTextContent("0.00 din");
     expect(screen.getByText("No entries in this period. Tap + to record one.")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Expenses by category" })).not.toBeInTheDocument();
+    expect(rows("Expenses by category")).toEqual(["Groceries0.00 dinSo far 0.00 din"]);
+    expect(screen.queryByRole("region", { name: "Income vs expenses by month" })).not.toBeInTheDocument();
   });
 });
 
@@ -302,6 +317,16 @@ describe("income vs expenses by month", () => {
       expect(document.querySelectorAll(".recharts-bar")).toHaveLength(2);
       expect(document.querySelectorAll(".recharts-line-curve")).toHaveLength(1);
     });
+  });
+
+  it("labels its axis with amounts when the totals are tiny", async () => {
+    sizeCharts();
+    await openDashboard("/?period=year-to-date", { entryCount: 1, months: [{ month: "2026-01-01", totals: fakeTotals(0, 3) }] });
+
+    await waitFor(() => {
+      expect(document.querySelectorAll(".recharts-yAxis")).not.toHaveLength(0);
+    });
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 
   it("is not there for a period within one month", async () => {

@@ -84,8 +84,8 @@ func newDashboard(p Period, first, today time.Time, categories []category.Catego
 		d.EntryCount += day.Count
 	}
 
-	// Months before the first entry are not counted (#10), and no amount lies after the last one.
-	months := monthsOf(Period{From: later(p.From, monthStart(first)), To: earlier(p.To, last)})
+	// Months after the current one are listed only up to the last entry, so a far end date adds no empty ones.
+	months := monthsOf(Period{From: p.From, To: earlier(p.To, last)})
 	current := monthStart(today)
 	income, expenses := make([][]fx.Conversion, len(months)), make([][]fx.Conversion, len(months))
 
@@ -95,7 +95,8 @@ func newDashboard(p Period, first, today time.Time, categories []category.Catego
 		for i, m := range months {
 			sums[i] = fx.Total(amounts[categoryMonth{c.ID, m}])
 
-			if m.Before(current) && p.covers(m, monthEnd(m)) {
+			// Months before the first entry are not counted (#10).
+			if !m.Before(monthStart(first)) && m.Before(current) && p.covers(m, monthEnd(m)) {
 				completed = append(completed, sums[i])
 			}
 

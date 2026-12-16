@@ -65,6 +65,7 @@ export function MonthCharts({ months, currency }: { months: MonthTotals[]; curre
             />
             <YAxis
               width={yAxisWidth}
+              allowDecimals={false}
               tickFormatter={(amount: number) => formatCompact(amount, currency)}
               tick={tick}
               tickLine={false}

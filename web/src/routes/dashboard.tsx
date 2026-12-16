@@ -35,9 +35,11 @@ export function DashboardScreen({ search }: { search: DashboardSearch }) {
   const { data: settings } = useSuspenseQuery(settingsQuery(api));
   const { data: currencies } = useSuspenseQuery(currenciesQuery(api));
   const { displayCurrency, switchTo, switching } = useDisplayCurrency(settings.primaryCurrency, currencies);
-  const { data } = useSuspenseQuery(
-    dashboardQuery(api, { ...dashboardRange(search, todayIn(settings.timeZone)), displayCurrency }),
-  );
+  const { data } = useSuspenseQuery({
+    ...dashboardQuery(api, { ...dashboardRange(search, todayIn(settings.timeZone)), displayCurrency }),
+    // A refetch renders even with the same figures, so a preset moves on when the app comes back in a later month.
+    notifyOnChangeProps: "all",
+  });
   // The route's search changes only once its figures have loaded, so the chips read the location to show a pick at once.
   const pending = validateDashboardSearch(useLocation({ select: (location) => location.search as Record<string, unknown> }));
   const update = (change: (latest: DashboardSearch) => DashboardSearch) => {
@@ -99,21 +101,19 @@ export function DashboardScreen({ search }: { search: DashboardSearch }) {
         </Card>
       </div>
 
-      {data.entryCount === 0 ? (
-        <p className="text-muted-foreground">No entries in this period. Tap + to record one.</p>
-      ) : (
-        <div className="grid gap-6 pt-2 lg:grid-cols-2 lg:items-start lg:gap-10">
-          <CategorySection title="Expenses by category" categories={largestFirst(expenses)} currency={currency} bars />
-          <div className="flex min-w-0 flex-col gap-6">
-            <CategorySection
-              title="Income by category"
-              categories={data.categories.filter((c) => c.kind === "income")}
-              currency={currency}
-            />
-            {severalMonths && <MonthSection months={data.months} currency={currency} />}
-          </div>
+      {data.entryCount === 0 && <p className="text-muted-foreground">No entries in this period. Tap + to record one.</p>}
+
+      <div className="grid gap-6 pt-2 lg:grid-cols-2 lg:items-start lg:gap-10">
+        <CategorySection title="Expenses by category" categories={largestFirst(expenses)} currency={currency} bars />
+        <div className="flex min-w-0 flex-col gap-6">
+          <CategorySection
+            title="Income by category"
+            categories={data.categories.filter((c) => c.kind === "income")}
+            currency={currency}
+          />
+          {severalMonths && data.entryCount > 0 && <MonthSection months={data.months} currency={currency} />}
         </div>
-      )}
+      </div>
     </section>
   );
 }
