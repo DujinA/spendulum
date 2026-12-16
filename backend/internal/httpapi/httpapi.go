@@ -12,6 +12,7 @@ import (
 	"github.com/DujinA/spendulum/backend/internal/fx"
 	"github.com/DujinA/spendulum/backend/internal/httpapi/gen"
 	"github.com/DujinA/spendulum/backend/internal/httpapi/problem"
+	"github.com/DujinA/spendulum/backend/internal/report"
 	"github.com/DujinA/spendulum/backend/internal/settings"
 	"github.com/DujinA/spendulum/backend/internal/vendors"
 )
@@ -31,6 +32,7 @@ type Deps struct {
 	Vendors    vendors.Handler
 	Entries    entry.Handler
 	Currencies fx.Handler
+	Reports    report.Handler
 }
 
 // Embedded fields take their alias names, so each feature's Handler can be embedded.
@@ -41,6 +43,7 @@ type (
 	vendorsHandler  = vendors.Handler
 	entryHandler    = entry.Handler
 	currencyHandler = fx.Handler
+	reportHandler   = report.Handler
 )
 
 type server struct {
@@ -52,6 +55,7 @@ type server struct {
 	vendorsHandler
 	entryHandler
 	currencyHandler
+	reportHandler
 }
 
 var _ gen.StrictServerInterface = server{}
@@ -60,7 +64,7 @@ func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 
 	strict := gen.NewStrictHandlerWithOptions(
-		server{probes{db: d.DB, logger: d.Logger}, d.Auth, d.Settings, d.Categories, d.Targets, d.Vendors, d.Entries, d.Currencies},
+		server{probes{db: d.DB, logger: d.Logger}, d.Auth, d.Settings, d.Categories, d.Targets, d.Vendors, d.Entries, d.Currencies, d.Reports},
 		nil,
 		gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  requestError(d.Logger),

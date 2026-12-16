@@ -16,6 +16,7 @@ import (
 	"github.com/DujinA/spendulum/backend/internal/httpapi"
 	"github.com/DujinA/spendulum/backend/internal/platform/config"
 	"github.com/DujinA/spendulum/backend/internal/platform/db"
+	"github.com/DujinA/spendulum/backend/internal/report"
 	"github.com/DujinA/spendulum/backend/internal/settings"
 	"github.com/DujinA/spendulum/backend/internal/vendors"
 	"github.com/DujinA/spendulum/backend/internal/webui"
@@ -69,6 +70,8 @@ func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 	})
 	entryRepo := entry.NewPostgres(q)
 	entrySvc = entry.NewService(entry.Deps{Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Rates: fxSvc})
+	categorySvc := newCategoryService(d, budgetSvc)
+	reportSvc := report.NewService(report.Deps{Entries: entrySvc, Categories: categorySvc, Settings: settingsSvc})
 
 	return httpapi.Deps{
 		DB:         d,
@@ -76,11 +79,12 @@ func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 		Logger:     logger,
 		Auth:       auth.NewHandler(newAuthService(d), logger, cfg.CookieSecure, cfg.TrustedProxies),
 		Settings:   settings.NewHandler(settingsSvc),
-		Categories: category.NewHandler(newCategoryService(d, budgetSvc)),
+		Categories: category.NewHandler(categorySvc),
 		Targets:    budget.NewHandler(budgetSvc),
 		Vendors:    vendors.NewHandler(vendorSvc),
 		Entries:    entry.NewHandler(entrySvc, logger),
 		Currencies: fx.NewHandler(fxSvc),
+		Reports:    report.NewHandler(reportSvc),
 	}
 }
 

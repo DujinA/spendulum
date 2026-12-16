@@ -24,6 +24,7 @@ import (
 	"github.com/DujinA/spendulum/backend/internal/httpapi"
 	"github.com/DujinA/spendulum/backend/internal/platform/db"
 	"github.com/DujinA/spendulum/backend/internal/platform/db/dbtest"
+	"github.com/DujinA/spendulum/backend/internal/report"
 	"github.com/DujinA/spendulum/backend/internal/settings"
 	"github.com/DujinA/spendulum/backend/internal/vendors"
 	"github.com/DujinA/spendulum/backend/internal/webui"
@@ -76,6 +77,7 @@ func newApp(t *testing.T, opts ...appOption) *app {
 	entrySvc = entry.NewService(entry.Deps{
 		Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Rates: fxSvc, Now: a.clock,
 	})
+	reportSvc := report.NewService(report.Deps{Entries: entrySvc, Categories: categorySvc, Settings: settingsSvc, Now: a.clock})
 
 	a.auth = auth.NewService(auth.Deps{
 		Repo:     auth.NewPostgres(d.Queries()),
@@ -97,6 +99,7 @@ func newApp(t *testing.T, opts ...appOption) *app {
 		Vendors:    vendors.NewHandler(vendorSvc),
 		Entries:    entry.NewHandler(entrySvc, logger),
 		Currencies: fx.NewHandler(fxSvc),
+		Reports:    report.NewHandler(reportSvc),
 	}
 	for _, o := range opts {
 		o(&deps)
