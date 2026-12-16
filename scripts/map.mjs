@@ -8,7 +8,7 @@ const QUERY = `query($owner: String!, $repo: String!, $endCursor: String) {
   repository(owner: $owner, name: $repo) { issues(first: 50, after: $endCursor, orderBy: {field: CREATED_AT, direction: ASC}) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      number title url state stateReason bodyHTML
+      number title url state stateReason closedAt bodyHTML
       author { __typename }
       parent { number }
       subIssues(first: 1) { totalCount }
@@ -33,12 +33,20 @@ export function status(issue) {
   return issue.blockedBy.nodes.some((b) => b.state === "OPEN") ? "waiting" : "ready";
 }
 
-export function depth(issue, issues) {
-  const open = issue.blockedBy.nodes.filter((b) => b.state === "OPEN");
-  return Math.max(0, ...open.map((b) => {
+export function depth(issue, issues, counts = (b) => b.state === "OPEN") {
+  return Math.max(0, ...issue.blockedBy.nodes.filter(counts).map((b) => {
     const blocker = issues.find((i) => i.number === b.number);
-    return 1 + (blocker ? depth(blocker, issues) : 0);
+    return 1 + (blocker ? depth(blocker, issues, counts) : 0);
   }));
+}
+
+// One row per day, split further when issues of the same day came after each other.
+export function timeline(finished) {
+  const days = Map.groupBy(finished.toSorted((a, b) => a.closedAt.localeCompare(b.closedAt)), (i) => i.closedAt.slice(0, 10));
+  return [...days.values()].flatMap((issues) => {
+    const sameDay = (b) => issues.some((i) => i.number === b.number);
+    return Object.values(Object.groupBy(issues, (i) => depth(i, issues, sameDay)));
+  });
 }
 
 export function sections(html) {
@@ -88,9 +96,9 @@ function card(issue) {
 function band([name, title], group, issues) {
   const own = group.filter((i) => status(i) === name);
   if (own.length === 0) return "";
-  const rows = Object.values(Object.groupBy(own, (i) => depth(i, issues)));
+  const rows = name === "done" ? timeline(own) : Object.values(Object.groupBy(own, (i) => depth(i, issues)));
   const nextFirst = (a, b) => hasLabel(b, "next") - hasLabel(a, "next");
-  return `<section><h2>${title} <span>${own.length}</span></h2>
+  return `<section class="${name === "done" ? "past" : "ahead"}"><h2>${title} <span>${own.length}</span></h2>
     ${rows.map((row) => `<div class="row">${row.toSorted(nextFirst).map(card).join("")}</div>`).join("")}</section>`;
 }
 
@@ -226,20 +234,33 @@ function client() {
   const cards = new Map([...map.querySelectorAll(".card")].map((c) => [c.dataset.number, c]));
 
   const shown = (card) => card.closest("details").open;
+  const needs = (number) => cards.get(number)?.dataset.needs.split(" ").filter((n) => cards.has(n)) ?? [];
+  const comesAfter = (number, earlier) => needs(number).some((n) => n === earlier || comesAfter(n, earlier));
+
+  // Long arrows that run side by side between two columns each get their own lane.
+  function lane(gaps, x, need, top, bottom) {
+    const runs = gaps.get(x) ?? gaps.set(x, []).get(x);
+    const taken = runs.filter((r) => r.need !== need && r.top < bottom && top < r.bottom).map((r) => r.lane);
+    const free = runs.find((r) => r.need === need)?.lane ?? [0, 1, 2].find((n) => !taken.includes(n)) ?? runs.length % 3;
+    runs.push({ need, top, bottom, lane: free });
+    return x + [0, -5, 5][free];
+  }
 
   function draw() {
     const picked = location.hash.slice(1);
     if (cards.has(picked)) cards.get(picked).closest("details").open = true;
     const near = new Set([picked]);
     const origin = map.getBoundingClientRect();
+    const lines = [...new Set([...cards.values()].filter(shown).map((c) => c.getBoundingClientRect().top))].sort((a, b) => a - b);
+    const gaps = new Map();
     let paths = "";
     for (const [number, to] of cards) {
-      for (const need of to.dataset.needs.split(" ")) {
+      for (const need of needs(number)) {
         const from = cards.get(need);
-        if (!from || !shown(from) || !shown(to)) continue;
+        if (!shown(from) || !shown(to)) continue;
         const on = picked === number || picked === need;
         if (on) near.add(number).add(need);
-        if (!on && (picked || from.matches(".done"))) continue;
+        if (!on && (cards.has(picked) || needs(number).some((n) => comesAfter(n, need)))) continue;
         const a = from.getBoundingClientRect();
         const b = to.getBoundingClientRect();
         const below = b.top > a.bottom;
@@ -248,7 +269,12 @@ function client() {
         const y1 = a.bottom - origin.top;
         const y2 = (below ? b.top : b.bottom) - origin.top;
         const bend = below ? Math.min(60, (y2 - y1) / 2) : 28;
-        paths += `<path class="${on ? "on" : ""}" marker-end="url(#${on ? "tip-on" : "tip"})" d="M${x1} ${y1}C${x1} ${y1 + bend} ${x2} ${y2 + (below ? -bend : bend)} ${x2} ${y2}"/>`;
+        const long = lines.indexOf(b.top) - lines.indexOf(a.top) > 1;
+        const gap = long && lane(gaps, Math.round((x1 < x2 ? b.left - 8 : b.right + 8) - origin.left), need, y1, y2);
+        const route = long
+          ? `C${x1} ${y1 + 24} ${gap} ${y1 + 8} ${gap} ${y1 + 34}V${y2 - 34}C${gap} ${y2 - 12} ${x2} ${y2 - 26} ${x2} ${y2}`
+          : `C${x1} ${y1 + bend} ${x2} ${y2 + (below ? -bend : bend)} ${x2} ${y2}`;
+        paths += `<path class="${on ? "on" : ""}" marker-end="url(#${on ? "tip-on" : "tip"})" d="M${x1} ${y1}${route}"/>`;
       }
     }
     svg.querySelector("g").innerHTML = paths;
@@ -259,13 +285,20 @@ function client() {
   }
 
   function middle(card) {
-    const xs = card.dataset.needs.split(" ").map((n) => cards.get(n)).filter((c) => c && !c.matches(".done"))
-      .map((c) => c.getBoundingClientRect().left);
-    return xs.reduce((sum, x) => sum + x, 0) / xs.length;
+    const before = needs(card.dataset.number).map((n) => cards.get(n)).filter((c) => card.matches(".done") || !c.matches(".done"));
+    const xs = before.map((c) => c.getBoundingClientRect().left);
+    return xs.length ? xs.reduce((sum, x) => sum + x, 0) / xs.length : Infinity;
   }
 
-  for (const row of map.querySelectorAll(".row:has(.waiting)")) {
-    row.append(...[...row.children].sort((a, b) => middle(a) - middle(b)));
+  function arrange(group) {
+    for (const row of group.querySelectorAll(".row:has(.waiting, .done)")) {
+      row.append(...[...row.children].sort((a, b) => middle(a) - middle(b) || 0));
+    }
+  }
+
+  for (const group of map.querySelectorAll("details")) {
+    if (group.open) arrange(group);
+    else group.addEventListener("toggle", () => { arrange(group); draw(); }, { once: true });
   }
 
   addEventListener("hashchange", draw);
@@ -287,8 +320,12 @@ a { color: var(--accent); }
 #map g path.on { stroke: var(--accent); stroke-width: 2.25; }
 #tip path { fill: #a3a3a3; } #tip-on path { fill: var(--accent); }
 details { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 14px; } summary { cursor: pointer; } summary b { font-size: 17px; } summary a { margin-left: 8px; }
-section { margin-top: 22px; } section h2 { position: relative; width: fit-content; padding-right: 6px; background: #fff; }
-.row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 40px; }
+section { position: relative; margin-top: 22px; padding-left: 26px; }
+section::before { content: ""; position: absolute; left: 8px; top: 4px; bottom: -62px; border-left: 2px dashed #c4c4c4; } section.past::before { border-left: 2px solid #86c89b; } section:last-child::before { bottom: 0; }
+.row { position: relative; }
+.row::before { content: ""; position: absolute; left: -22px; top: 3px; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid #a3a3a3; } .past .row::before { background: #86c89b; border-color: #86c89b; }
+section h2 { position: relative; width: fit-content; padding-right: 6px; background: #fff; }
+.row { display: flex; flex-wrap: wrap; gap: 40px 16px; margin-bottom: 40px; } .ahead h2 { margin-bottom: 36px; }
 .card { position: relative; width: 168px; min-height: 76px; padding: 8px 10px; border: 1px solid; border-radius: 8px; font-size: 13px; line-height: 1.35; text-decoration: none; color: inherit; }
 .card small { display: block; font-size: 12px; }
 .card:hover { box-shadow: 0 0 0 1px currentColor; }

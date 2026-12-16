@@ -41,7 +41,8 @@ Read it as in **Read an issue** above.
 | On the map | Comes from |
 |---|---|
 | Goal | an issue with sub-issues, such as #23 for v1; its sub-issues are grouped under it |
-| Done | closed as completed |
+| Done, as a timeline | closed as completed, in the order they were closed |
+| Arrows | the blocked-by links, also between finished issues |
 | Needs a decision | open, with the `needs-info` label |
 | Waits for another issue | open, with an open blocked-by issue (see **Blocking** below) |
 | Can start now | every other open issue |

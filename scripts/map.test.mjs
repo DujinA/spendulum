@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { depth, missing, page, sections, status, summary } from "./map.mjs";
+import { depth, missing, page, sections, status, summary, timeline } from "./map.mjs";
 
 function issue(number, { blockedBy = [], labels = [], pullRequests = [], ...rest } = {}) {
   return {
@@ -9,6 +9,7 @@ function issue(number, { blockedBy = [], labels = [], pullRequests = [], ...rest
     labels: { nodes: labels.map((name) => ({ name })) },
     blockedBy: { nodes: blockedBy },
     closedByPullRequestsReferences: { nodes: pullRequests },
+    closedAt: rest.state === "CLOSED" ? "2026-03-02T12:00:00Z" : null,
     author: { __typename: "User" }, parent: null, subIssues: { totalCount: 0 }, comments: { nodes: [] },
     ...rest,
   };
@@ -27,6 +28,16 @@ test("status follows the issue state, its label and its blockers", () => {
 
 test("depth is the longest chain of open blockers", () => {
   assert.deepEqual([ready, waiting, last].map((i) => depth(i, [done, ready, waiting, last])), [0, 1, 2]);
+});
+
+test("finished issues run in the order they were closed, and within a day each comes after the ones it needed", () => {
+  const closed = (number, closedAt, blockedBy = []) => issue(number, { state: "CLOSED", closedAt, blockedBy });
+  const first = closed(80, "2026-03-01T12:00:00Z");
+  const second = closed(81, "2026-03-02T10:00:00Z", [first]);
+  const third = closed(82, "2026-03-02T11:00:00Z", [second]);
+  const alone = closed(83, "2026-03-02T12:00:00Z");
+  const rows = timeline([alone, third, second, first]).map((row) => row.map((i) => i.number));
+  assert.deepEqual(rows, [[80], [81, 83], [82]]);
 });
 
 test("sections split a body at its headings and drop the parent link", () => {
