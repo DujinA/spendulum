@@ -6,11 +6,12 @@ A personal budget tracker. Each user records their own expenses and income, and 
 
 - **Entries**: record, edit and delete an expense or an income, with undo after a delete. Entries can be searched and filtered, and the list shows the count and total of whatever matches.
 - **Categories**: separate expense and income categories, each with an optional note. You can rename, archive or reorder them, and delete one that has no entries.
+- **Budget targets**: a monthly amount on an expense or income category, in its own currency. A change or an end applies from a month you choose, and earlier months keep their target.
 - **Vendors**: picked or created while you record an entry. You can rename, archive or delete them, or merge one vendor into another.
 - **Currencies**: each entry keeps the currency it was typed in. Totals appear in your primary currency or in a display currency you switch to. Daily rates come from [Frankfurter](https://frankfurter.dev). If an amount had to use an earlier day's rate because its own date's rate isn't published yet, it is marked as provisional.
 - **Accounts**: email and password sign-in. Sessions last 30 days, and repeated failed logins are rate-limited. There is no sign-up: the operator creates accounts from the command line.
 
-Not built yet: the dashboard (currently a placeholder screen), budget targets, reports and import. [`GLOSSARY.md`](GLOSSARY.md) defines every domain term, including these planned features.
+Not built yet: the dashboard (currently a placeholder screen), progress against budget targets, reports and import. [`GLOSSARY.md`](GLOSSARY.md) defines every domain term, including these planned features.
 
 ## Stack
 

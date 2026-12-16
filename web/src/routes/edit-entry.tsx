@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VendorPicker } from "@/components/vendor-picker";
 import { todayIn } from "@/lib/dates";
-import { findCurrency, parseAmount, toTyped, type Currency } from "@/lib/money";
+import { amountExample, findCurrency, parseAmount, toTyped, type Currency } from "@/lib/money";
 import { useBackToEntries } from "@/lib/navigation";
 import { useUndoToasts } from "@/lib/undo-toasts";
 import { cn } from "@/lib/utils";
@@ -46,9 +46,8 @@ function entryForm(currencies: Currency[]) {
     })
     .superRefine(({ amount, currency: code }, ctx) => {
       const currency = findCurrency(currencies, code);
-      const example = currency.minorUnits > 0 ? `1780.${"8".padEnd(currency.minorUnits, "0")}` : "1780";
       const parsed = parseAmount(amount, currency);
-      if (parsed === undefined) ctx.addIssue({ code: "custom", path: ["amount"], message: `Type an amount like ${example}.` });
+      if (parsed === undefined) ctx.addIssue({ code: "custom", path: ["amount"], message: `Type an amount like ${amountExample(currency)}.` });
       else if (parsed === 0) ctx.addIssue({ code: "custom", path: ["amount"], message: "The amount must not be 0." });
     });
 }

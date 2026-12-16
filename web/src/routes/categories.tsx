@@ -16,6 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, GripVertical, Plus } from "lucide-react";
 import { useId, useState, type ReactNode, type SubmitEvent } from "react";
 
+import { budgetTargetVersionsQuery } from "@/api/budget-targets";
 import {
   allCategoriesQuery,
   categoriesQueryKey,
@@ -29,8 +30,10 @@ import {
 import { ApiError } from "@/api/client";
 import { useApi } from "@/api/context";
 import type { Category, Kind } from "@/api/entries";
+import { BudgetTargetForm, BudgetTargetSection, type TargetEdit } from "@/components/budget-target";
+import { SheetHeader } from "@/components/sheet-header";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -350,17 +353,6 @@ function CategoryButton({ category, className, onClick }: { category: Category; 
   );
 }
 
-function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
-  return (
-    <div className="flex items-center justify-between px-4 pt-2 pb-1">
-      <DrawerTitle className="text-base">{title}</DrawerTitle>
-      <Button variant="ghost" className="text-primary h-11 px-2" onClick={onClose}>
-        Cancel
-      </Button>
-    </div>
-  );
-}
-
 function NameAndNote({
   name,
   note,
@@ -450,13 +442,16 @@ function AddCategory({ kind, onDone }: { kind: Kind; onDone: () => void }) {
 
 function EditCategory({ category, onDone }: { category: Category; onDone: () => void }) {
   const api = useApi();
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateCategories();
   const [name, setName] = useState(category.name);
   const [note, setNote] = useState(category.note);
+  const [targetEdit, setTargetEdit] = useState<TargetEdit>();
 
   const change = useMutation({
     mutationFn: (body: CategoryChange) => updateCategory(api, category.id, body),
-    onSuccess: async () => {
+    onSuccess: async (_category, { archived }) => {
+      if (archived) void queryClient.invalidateQueries({ queryKey: budgetTargetVersionsQuery(api, category.id).queryKey });
       await invalidate();
       onDone();
     },
@@ -492,14 +487,27 @@ function EditCategory({ category, onDone }: { category: Category; onDone: () => 
     }
   }
 
+  if (targetEdit) {
+    return (
+      <BudgetTargetForm
+        category={category}
+        edit={targetEdit}
+        onDone={() => {
+          setTargetEdit(undefined);
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <SheetHeader title="Edit category" onClose={onDone} />
-      <form className="flex flex-col gap-4 px-4 pt-2 pb-4" onSubmit={save}>
+      <form className="flex flex-col gap-4 overflow-y-auto px-4 pt-2 pb-4" onSubmit={save}>
         <p className="text-muted-foreground text-sm">
           {category.kind === "expense" ? "Expense" : "Income"} category{category.archived && ", archived"}
         </p>
         <NameAndNote name={name} note={note} onName={setName} onNote={setNote} />
+        <BudgetTargetSection category={category} onEdit={setTargetEdit} />
         {change.error && (
           <p role="alert" className="text-destructive text-sm">
             {errorMessage(change.error, "Could not save. Check your connection and try again.")}
