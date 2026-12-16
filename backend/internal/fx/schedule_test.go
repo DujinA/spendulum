@@ -116,7 +116,7 @@ func TestTheDailyRunBackfillsTheHistoryAFailedStartupLeftMissing(t *testing.T) {
 		time.Sleep(time.Hour) // past the 17:00 Berlin run
 		stop()
 
-		if _, err := f.svc.Convert(t.Context(), 100, "EUR", "RSD", day(t, "1999-12-01")); err != nil {
+		if _, err := f.inRSD(t, 100, "EUR", day(t, "1999-12-01")); err != nil {
 			t.Errorf("Convert on the earliest entry date after the 17:00 run: %v", err)
 		}
 	})

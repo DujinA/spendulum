@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/DujinA/spendulum/backend/internal/fx"
@@ -25,6 +26,17 @@ func newFixture() *fixture {
 	f.svc = fx.NewService(fx.Deps{Provider: f.provider, Repo: f.repo, Entries: f.entries})
 
 	return f
+}
+
+func (f *fixture) inRSD(tb testing.TB, amount int64, from string, on time.Time) (fx.Conversion, error) {
+	tb.Helper()
+
+	book, err := f.svc.Book(tb.Context(), []string{from, "RSD"}, on, on)
+	if err != nil {
+		tb.Fatalf("Book: %v", err)
+	}
+
+	return book.Convert(amount, from, "RSD", on)
 }
 
 type request struct{ from, to time.Time }
