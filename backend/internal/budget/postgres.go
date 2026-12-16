@@ -84,10 +84,10 @@ func (p *Postgres) Save(ctx context.Context, userID, categoryID uuid.UUID, v Ver
 	return nil
 }
 
-func (p *Postgres) DeleteFrom(ctx context.Context, userID, categoryID uuid.UUID, month time.Time) error {
-	err := p.q.DeleteBudgetTargetVersionsFrom(ctx, gen.DeleteBudgetTargetVersionsFromParams{UserID: userID, CategoryID: categoryID, StartMonth: month})
+func (p *Postgres) DeleteAfter(ctx context.Context, userID, categoryID uuid.UUID, month time.Time) error {
+	err := p.q.DeleteBudgetTargetVersionsAfter(ctx, gen.DeleteBudgetTargetVersionsAfterParams{UserID: userID, CategoryID: categoryID, Month: month})
 	if err != nil {
-		return fmt.Errorf("budget: delete versions: %w", err)
+		return fmt.Errorf("budget: delete later versions: %w", err)
 	}
 
 	return nil

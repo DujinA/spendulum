@@ -53,7 +53,7 @@ func (e ProbeStatusStatus) Valid() bool {
 // BudgetTarget defines model for BudgetTarget.
 type BudgetTarget struct {
 	// Amount The amount per month, in minor units of `currency`.
-	Amount int64 `json:"amount"`
+	Amount *int64 `json:"amount"`
 
 	// Currency The ISO 4217 code the amount is in.
 	Currency string `json:"currency"`

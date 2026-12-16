@@ -20,5 +20,5 @@ INSERT INTO budget_target_versions (user_id, category_id, start_month, amount, c
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (user_id, category_id, start_month) DO UPDATE SET amount = excluded.amount, currency = excluded.currency;
 
--- name: DeleteBudgetTargetVersionsFrom :exec
-DELETE FROM budget_target_versions WHERE user_id = @user_id AND category_id = @category_id AND start_month >= @start_month;
+-- name: DeleteBudgetTargetVersionsAfter :exec
+DELETE FROM budget_target_versions WHERE user_id = @user_id AND category_id = @category_id AND start_month > @month;

@@ -93,18 +93,18 @@ func (q *Queries) BudgetTargetsInMonth(ctx context.Context, arg BudgetTargetsInM
 	return items, nil
 }
 
-const deleteBudgetTargetVersionsFrom = `-- name: DeleteBudgetTargetVersionsFrom :exec
-DELETE FROM budget_target_versions WHERE user_id = $1 AND category_id = $2 AND start_month >= $3
+const deleteBudgetTargetVersionsAfter = `-- name: DeleteBudgetTargetVersionsAfter :exec
+DELETE FROM budget_target_versions WHERE user_id = $1 AND category_id = $2 AND start_month > $3
 `
 
-type DeleteBudgetTargetVersionsFromParams struct {
+type DeleteBudgetTargetVersionsAfterParams struct {
 	UserID     uuid.UUID
 	CategoryID uuid.UUID
-	StartMonth time.Time
+	Month      time.Time
 }
 
-func (q *Queries) DeleteBudgetTargetVersionsFrom(ctx context.Context, arg DeleteBudgetTargetVersionsFromParams) error {
-	_, err := q.db.Exec(ctx, deleteBudgetTargetVersionsFrom, arg.UserID, arg.CategoryID, arg.StartMonth)
+func (q *Queries) DeleteBudgetTargetVersionsAfter(ctx context.Context, arg DeleteBudgetTargetVersionsAfterParams) error {
+	_, err := q.db.Exec(ctx, deleteBudgetTargetVersionsAfter, arg.UserID, arg.CategoryID, arg.Month)
 	return err
 }
 

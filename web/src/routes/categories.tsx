@@ -560,6 +560,11 @@ function EditCategory({ category, onDone }: { category: Category; onDone: () => 
             Delete
           </Button>
         </div>
+        {!category.archived && (
+          <p className="text-muted-foreground text-sm">
+            Archiving also ends any budget target from this month on and removes later versions.
+          </p>
+        )}
       </form>
     </>
   );

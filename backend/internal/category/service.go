@@ -157,6 +157,8 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, ch Change) (
 		return Category{}, err //nolint:wrapcheck // ErrNotFound must reach the caller as is
 	}
 
+	wasArchived := c.Archived
+
 	c, err = c.with(ch)
 	if err != nil {
 		return Category{}, err
@@ -167,7 +169,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, ch Change) (
 			return err //nolint:wrapcheck // errNameTaken and ErrNotFound must reach the switch below as is
 		}
 
-		if ch.Archived != nil && *ch.Archived {
+		if c.Archived && !wasArchived {
 			return s.d.Targets.EndNow(ctx, userID, id)
 		}
 

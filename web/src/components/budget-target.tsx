@@ -28,7 +28,6 @@ export function BudgetTargetSection({ category, onEdit }: { category: Category; 
   const headingId = useId();
 
   const current = versions?.find((v) => v.startMonth <= thisMonth);
-  const endsOnArchive = !category.archived && versions?.some((v) => v.target && (v === current || v.startMonth > thisMonth));
   const money = (target: BudgetTarget) => formatMoney(target.amount, findCurrency(currencies, target.currency));
 
   return (
@@ -81,11 +80,6 @@ export function BudgetTargetSection({ category, onEdit }: { category: Category; 
               </Button>
             )}
           </div>
-          {endsOnArchive && (
-            <p className="text-muted-foreground text-sm">
-              Archiving the category ends its target from {monthLabel(thisMonth)} and removes later versions.
-            </p>
-          )}
         </>
       )}
     </section>

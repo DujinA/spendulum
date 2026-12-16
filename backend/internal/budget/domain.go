@@ -10,6 +10,7 @@ type RuleError string
 func (e RuleError) Error() string { return string(e) }
 
 const (
+	ErrAmountRequired  RuleError = "An amount is required."
 	ErrNegativeAmount  RuleError = "A budget target must be 0 or more."
 	ErrAmountTooLarge  RuleError = "The amount is outside the supported range."
 	ErrUnknownCurrency RuleError = "The currency is not one the exchange-rate provider supports."

@@ -178,14 +178,12 @@ const categoriesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/more/categories",
   component: CategoriesScreen,
-  loader: async ({ context: { queryClient, api } }) => {
-    prefetchRecentCurrencies(queryClient, api);
-    await Promise.all([
+  loader: ({ context: { queryClient, api } }) =>
+    Promise.all([
       queryClient.query(settingsQuery(api)),
       queryClient.query(currenciesQuery(api)),
       queryClient.query(allCategoriesQuery(api)),
-    ]);
-  },
+    ]),
 });
 
 export interface VendorsSearch {

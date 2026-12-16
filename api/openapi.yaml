@@ -382,10 +382,10 @@ paths:
       operationId: endBudgetTarget
       summary: End a category's budget target from a month on
       description: |
-        Starts a "no target" version in that month and removes every version
-        that starts in it or later, so no later version brings the target back.
-        Earlier months keep their target. When the category already has no
-        target from that month on, nothing changes.
+        Starts a "no target" version in that month, or replaces the one that
+        already starts there, and removes every version that starts later, so
+        none of them brings the target back. Earlier months keep their target.
+        A category that has no target to end gets no new version.
       tags: [budget-targets]
       responses:
         "204":
@@ -1085,6 +1085,8 @@ components:
           format: int64
           minimum: 0
           description: The amount per month, in minor units of `currency`.
+          # A pointer, so a request without the amount is told from a target of 0.
+          x-go-type: "*int64"
         currency:
           type: string
           description: The ISO 4217 code the amount is in.

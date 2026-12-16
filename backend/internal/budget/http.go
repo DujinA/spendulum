@@ -37,7 +37,7 @@ func (h Handler) ListBudgetTargetVersions(ctx context.Context, req gen.ListBudge
 	for i, v := range versions {
 		out[i] = gen.BudgetTargetVersion{StartMonth: v.StartMonth.Format(monthLayout)}
 		if v.Target != nil {
-			out[i].Target = &gen.BudgetTarget{Amount: v.Target.Amount, Currency: v.Target.Currency}
+			out[i].Target = &gen.BudgetTarget{Amount: &v.Target.Amount, Currency: v.Target.Currency}
 		}
 	}
 
@@ -52,14 +52,14 @@ func (h Handler) SetBudgetTarget(ctx context.Context, req gen.SetBudgetTargetReq
 		return gen.SetBudgetTarget400ApplicationProblemPlusJSONResponse{BadRequestApplicationProblemPlusJSONResponse: badMonth()}, nil
 	}
 
-	err := h.svc.Set(ctx, session.UserID, req.Id, month, Target{Amount: req.Body.Amount, Currency: req.Body.Currency})
+	if req.Body.Amount == nil {
+		return refused(ErrAmountRequired), nil
+	}
+
+	err := h.svc.Set(ctx, session.UserID, req.Id, month, Target{Amount: *req.Body.Amount, Currency: req.Body.Currency})
 
 	if rule, ok := errors.AsType[RuleError](err); ok {
-		return gen.SetBudgetTarget422ApplicationProblemPlusJSONResponse{
-			UnprocessableContentApplicationProblemPlusJSONResponse: gen.UnprocessableContentApplicationProblemPlusJSONResponse(
-				problem.New(http.StatusUnprocessableEntity, rule.Error()),
-			),
-		}, nil
+		return refused(rule), nil
 	}
 
 	switch {
@@ -90,6 +90,14 @@ func (h Handler) EndBudgetTarget(ctx context.Context, req gen.EndBudgetTargetReq
 	}
 
 	return gen.EndBudgetTarget204Response{}, nil
+}
+
+func refused(rule RuleError) gen.SetBudgetTarget422ApplicationProblemPlusJSONResponse {
+	return gen.SetBudgetTarget422ApplicationProblemPlusJSONResponse{
+		UnprocessableContentApplicationProblemPlusJSONResponse: gen.UnprocessableContentApplicationProblemPlusJSONResponse(
+			problem.New(http.StatusUnprocessableEntity, rule.Error()),
+		),
+	}
 }
 
 func parseMonth(s string) (time.Time, bool) {

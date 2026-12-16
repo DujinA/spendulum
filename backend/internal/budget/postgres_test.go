@@ -68,8 +68,8 @@ func TestOneUserNeverReadsOrChangesAnotherUsersTargets(t *testing.T) {
 		t.Errorf("B's Save = %v, want ErrCategoryNotFound", err)
 	}
 
-	if err := repo.DeleteFrom(t.Context(), b, anas, march); err != nil {
-		t.Errorf("B's DeleteFrom: %v", err)
+	if err := repo.DeleteAfter(t.Context(), b, anas, month(t, "2026-02")); err != nil {
+		t.Errorf("B's DeleteAfter: %v", err)
 	}
 
 	got, err := repo.Versions(t.Context(), a, anas)

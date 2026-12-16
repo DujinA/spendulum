@@ -133,22 +133,22 @@ describe("Budget target on the category edit screen", () => {
     expect(fake.targetChanges).toEqual([{ categoryId: groceries.id, startMonth: "2026-02" }]);
   });
 
-  it("says that archiving ends a target, only while there is one to end", async () => {
-    const ends = "Archiving the category ends its target from March 2026 and removes later versions.";
-    const { section } = await openCategory("Groceries", { targets: groceriesTargets });
-    expect(await within(section).findByText(ends)).toBeVisible();
+  it("says that archiving ends a target, also when the versions do not load, but not on an archived category", async () => {
+    const note = "Archiving also ends any budget target from this month on and removes later versions.";
+    const { fake } = await openCategory("Groceries", { targets: { [oldHobby.id]: [{ startMonth: "2026-01" }] } });
+    expect(await screen.findByText(note)).toBeVisible();
+    await press("Cancel");
 
-    await press("No target from month…");
-    await press("Save");
-    expect(await screen.findByText("No target this month")).toBeVisible();
-    expect(screen.queryByText(ends)).not.toBeInTheDocument();
-  });
+    fake.failTargets = 1;
+    await press("Eating out");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the budget target.");
+    expect(screen.getByText(note)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await press("Cancel");
 
-  it("shows an archived category's history without the archiving note", async () => {
-    await openCategory("Old hobby", { targets: { [oldHobby.id]: [{ startMonth: "2026-01" }, { startMonth: "2025-06", target: rsd(100000) }] } });
-
-    expect(await history()).toEqual(["From January 2026 (current)No target", "From June 20251,000.00 din"]);
-    expect(screen.queryByText(/^Archiving the category/)).not.toBeInTheDocument();
+    await press("Old hobby");
+    expect(await history()).toEqual(["From January 2026 (current)No target"]);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
 
   it("keeps a typed name when a target change is cancelled", async () => {
@@ -171,16 +171,5 @@ describe("Budget target on the category edit screen", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The currency is not one the exchange-rate provider supports.");
     expect(screen.getByLabelText("Amount a month")).toHaveValue("450");
-  });
-
-  it("says so when the versions do not load, and the category can still be renamed", async () => {
-    fakeSessionApi({ loggedIn: true });
-    fakeEntriesApi();
-    fakeCategoriesApi().failTargets = 1;
-    renderApp("/more/categories");
-    await press("Groceries");
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the budget target.");
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 });

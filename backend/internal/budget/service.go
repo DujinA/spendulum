@@ -16,7 +16,7 @@ type Repository interface {
 	TargetsInMonth(ctx context.Context, userID uuid.UUID, month time.Time) (map[uuid.UUID]Target, error)
 	// Save replaces the version that starts in the same month.
 	Save(ctx context.Context, userID, categoryID uuid.UUID, v Version) error
-	DeleteFrom(ctx context.Context, userID, categoryID uuid.UUID, month time.Time) error
+	DeleteAfter(ctx context.Context, userID, categoryID uuid.UUID, month time.Time) error
 }
 
 type Transactor interface {
@@ -95,7 +95,7 @@ func (s *Service) acceptCurrency(ctx context.Context, userID uuid.UUID, code str
 	return nil
 }
 
-// End removes the versions from month on too, so none of them brings the target back.
+// End removes the later versions too, so none of them brings the target back.
 func (s *Service) End(ctx context.Context, userID, categoryID uuid.UUID, month time.Time) error {
 	err := s.d.Tx.InTx(ctx, func(ctx context.Context) error {
 		versions, err := s.d.Repo.Versions(ctx, userID, categoryID)
@@ -103,12 +103,12 @@ func (s *Service) End(ctx context.Context, userID, categoryID uuid.UUID, month t
 			return err //nolint:wrapcheck // wrapped below
 		}
 
-		if !hasTargetFrom(versions, month) {
-			return nil
+		if err := s.d.Repo.DeleteAfter(ctx, userID, categoryID, month); err != nil {
+			return err //nolint:wrapcheck // wrapped below
 		}
 
-		if err := s.d.Repo.DeleteFrom(ctx, userID, categoryID, month); err != nil {
-			return err //nolint:wrapcheck // wrapped below
+		if !hasTargetFrom(versions, month) {
+			return nil
 		}
 
 		return s.d.Repo.Save(ctx, userID, categoryID, Version{StartMonth: month})

@@ -118,7 +118,7 @@ func TestNoTargetFromAMonthThatHasNoneStillRemovesATargetThatStartsLater(t *test
 	a.assertVersions(t, ana, ana.groceries, "2026-04 no target")
 }
 
-func TestNoTargetFromAMonthWithoutATargetChangesNothing(t *testing.T) {
+func TestNoTargetFromAMonthWithoutATargetAddsNoVersionAndRemovesLaterOnes(t *testing.T) {
 	a := newApp(t)
 	ana := a.owner(t, email)
 
@@ -127,8 +127,11 @@ func TestNoTargetFromAMonthWithoutATargetChangesNothing(t *testing.T) {
 
 	a.mustSetTarget(t, ana, ana.groceries, "2026-01", `{"amount":4000000,"currency":"RSD"}`)
 	assertStatus(t, a.endTarget(t, ana, ana.groceries, "2026-03"), http.StatusNoContent)
-	assertStatus(t, a.endTarget(t, ana, ana.groceries, "2026-06"), http.StatusNoContent)
+	a.mustSetTarget(t, ana, ana.groceries, "2026-08", `{"amount":5000000,"currency":"RSD"}`)
+	assertStatus(t, a.endTarget(t, ana, ana.groceries, "2026-07"), http.StatusNoContent)
+	a.assertVersions(t, ana, ana.groceries, "2026-07 no target", "2026-03 no target", "2026-01 4000000 RSD")
 
+	assertStatus(t, a.endTarget(t, ana, ana.groceries, "2026-05"), http.StatusNoContent)
 	a.assertVersions(t, ana, ana.groceries, "2026-03 no target", "2026-01 4000000 RSD")
 }
 
@@ -158,6 +161,10 @@ func TestArchivingACategoryEndsItsTargetFromTheCurrentMonthAndUnarchivingDoesNot
 	a.archive(t, ana, ana.salary, true)
 	a.assertVersions(t, ana, ana.salary, "2026-03 no target", "2026-01 20000000 RSD")
 	a.assertVersions(t, bob, bob.salary, "2026-06 25000000 RSD", "2026-01 20000000 RSD")
+
+	a.mustSetTarget(t, ana, ana.salary, "2026-03", `{"amount":21000000,"currency":"RSD"}`)
+	assertStatus(t, a.updateCategory(t, ana.cookie, ana.salary.String(), `{"name":"Old job","archived":true}`), http.StatusOK)
+	a.assertVersions(t, ana, ana.salary, "2026-03 21000000 RSD", "2026-01 20000000 RSD")
 }
 
 func TestArchivingACategoryThatNeverHadATargetAddsNoVersion(t *testing.T) {
@@ -217,6 +224,8 @@ func TestATargetNeedsAnAmountFromZeroAndASupportedOrPrimaryCurrency(t *testing.T
 		"too large":            {`{"amount":9007199254740992,"currency":"RSD"}`, http.StatusUnprocessableEntity},
 		"unsupported currency": {`{"amount":100,"currency":"XYZ"}`, http.StatusUnprocessableEntity},
 		"no currency":          {`{"amount":100}`, http.StatusUnprocessableEntity},
+		"no amount":            {`{"currency":"RSD"}`, http.StatusUnprocessableEntity},
+		"null amount":          {`{"amount":null,"currency":"RSD"}`, http.StatusUnprocessableEntity},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := a.setTarget(t, ana, ana.groceries, "2026-03", tc.body)

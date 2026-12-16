@@ -210,10 +210,10 @@ export interface paths {
         post?: never;
         /**
          * End a category's budget target from a month on
-         * @description Starts a "no target" version in that month and removes every version
-         *     that starts in it or later, so no later version brings the target back.
-         *     Earlier months keep their target. When the category already has no
-         *     target from that month on, nothing changes.
+         * @description Starts a "no target" version in that month, or replaces the one that
+         *     already starts there, and removes every version that starts later, so
+         *     none of them brings the target back. Earlier months keep their target.
+         *     A category that has no target to end gets no new version.
          */
         delete: operations["endBudgetTarget"];
         options?: never;
