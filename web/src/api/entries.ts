@@ -9,6 +9,7 @@ export type NewEntry = components["schemas"]["NewEntry"];
 export type EntryChange = components["schemas"]["EntryChange"];
 export type Kind = components["schemas"]["Kind"];
 export type Category = components["schemas"]["Category"];
+export type SettingsChange = components["schemas"]["SettingsChange"];
 export type EntrySummary = components["schemas"]["EntrySummary"];
 export type EntryFilter = NonNullable<operations["getEntrySummary"]["parameters"]["query"]>;
 
@@ -22,6 +23,12 @@ export function settingsQuery(api: ApiClient) {
     },
     staleTime: 5 * 60_000,
   });
+}
+
+export async function updateSettings(api: ApiClient, body: SettingsChange) {
+  const { data, error, response } = await api.PATCH("/api/settings", { body });
+  if (!data) throw apiError(response, error);
+  return data;
 }
 
 export function currenciesQuery(api: ApiClient) {

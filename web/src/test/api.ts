@@ -48,6 +48,7 @@ export function fakeSessionApi({ loggedIn }: { loggedIn: boolean }) {
 }
 
 type Settings = components["schemas"]["Settings"];
+type SettingsChange = components["schemas"]["SettingsChange"];
 type Category = components["schemas"]["Category"];
 type Entry = components["schemas"]["Entry"];
 type NewEntry = components["schemas"]["NewEntry"];
@@ -163,6 +164,19 @@ export function fakeEntriesApi({
   lastRateDate = "2026-03-01",
 }: FakeEntriesOptions = {}) {
   const state = {
+    settings: { ...settings },
+    settingsChanges: [] as SettingsChange[],
+    failSettings: 0,
+    holdSettings() {
+      let release: () => void = () => undefined;
+      settingsHeld = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        settingsHeld = undefined;
+        release();
+      };
+    },
     entries: [...entries],
     recentCurrencies,
     creates: [] as CreateRequest[],
@@ -210,6 +224,7 @@ export function fakeEntriesApi({
     },
   };
   let held: Promise<void> | undefined;
+  let settingsHeld: Promise<void> | undefined;
   let vendorsHeld: Promise<void> | undefined;
   let restoresHeld: Promise<void> | undefined;
   const byKey = new Map<string, Entry>();
@@ -237,7 +252,18 @@ export function fakeEntriesApi({
     );
 
   server.use(
-    http.get("*/api/settings", () => HttpResponse.json<Settings>(settings)),
+    http.get("*/api/settings", () => HttpResponse.json<Settings>(state.settings)),
+    http.patch<never, SettingsChange>("*/api/settings", async ({ request }) => {
+      const body = await request.json();
+      state.settingsChanges.push(body);
+      await settingsHeld;
+      if (state.failSettings > 0) {
+        state.failSettings--;
+        return problem(503, "Service Unavailable", "");
+      }
+      Object.assign(state.settings, body);
+      return HttpResponse.json<Settings>(state.settings);
+    }),
     http.get("*/api/categories", () => HttpResponse.json<Category[]>(categories)),
     http.get("*/api/vendors", async ({ request }) => {
       await vendorsHeld;
@@ -295,7 +321,7 @@ export function fakeEntriesApi({
       const entry = fakeEntry({
         kind: body.kind,
         amount: body.amount,
-        currency: body.currency ?? settings.primaryCurrency,
+        currency: body.currency ?? state.settings.primaryCurrency,
         categoryId: body.categoryId,
         categoryName: category?.name ?? "",
         entryDate: body.entryDate,
