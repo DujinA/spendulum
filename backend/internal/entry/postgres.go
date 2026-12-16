@@ -134,7 +134,7 @@ func (p *Postgres) List(ctx context.Context, userID uuid.UUID, f Filter, after *
 	params := gen.EntriesParams{
 		UserID: m.UserID, Kind: m.Kind, CategoryIds: m.CategoryIds, VendorID: m.VendorID, FromDate: m.FromDate, ToDate: m.ToDate,
 		RefundsOnly: m.RefundsOnly, Pattern: m.Pattern, Number: m.Number,
-		MaxRows: int32(limit), //nolint:gosec // the handler caps a page at 100 entries
+		MaxRows: int32(limit), //nolint:gosec // a page of at most 100 entries, or MaxInt32 for every entry
 	}
 
 	if after != nil {
