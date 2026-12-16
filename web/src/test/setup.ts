@@ -1,9 +1,12 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
 
 import { server } from "@/test/api";
 import { installIntersectionObserver } from "@/test/intersection";
+
+// A first render can take over the default 1 s while every test file runs at once.
+configure({ asyncUtilTimeout: 3000 });
 
 // jsdom does not implement scrolling; the router scrolls to the top on navigation.
 window.scrollTo = () => undefined;

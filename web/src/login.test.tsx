@@ -14,6 +14,7 @@ async function logIn(email = testEmail, password = testPassword) {
 describe("login", () => {
   it("opens the Dashboard after logging in with the right email and password", async () => {
     const api = fakeSessionApi({ loggedIn: false });
+    fakeEntriesApi();
     const { router } = renderApp("/login");
 
     await logIn();
@@ -75,6 +76,7 @@ describe("login", () => {
 
   it("never follows a redirect to another site", async () => {
     fakeSessionApi({ loggedIn: false });
+    fakeEntriesApi();
     const { router } = renderApp("/login?redirect=%2F%2Fevil.example%2F");
 
     await logIn();
@@ -87,6 +89,7 @@ describe("login", () => {
 describe("logout", () => {
   it("logs out from More, deletes the server session and shows the login screen", async () => {
     const api = fakeSessionApi({ loggedIn: true });
+    fakeEntriesApi();
     const { router } = renderApp("/");
     const tabs = await screen.findByRole("navigation", { name: "Tabs" });
 

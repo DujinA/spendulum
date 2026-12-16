@@ -68,7 +68,7 @@ function TabBar() {
             ) : (
               <Link
                 to={to}
-                activeOptions={{ exact: to === "/" }}
+                activeOptions={{ exact: to === "/", includeSearch: false }}
                 className="text-muted-foreground data-[status=active]:text-primary flex h-15 w-full flex-col items-center justify-center gap-1 text-xs font-medium"
               >
                 <Icon className="size-5" aria-hidden />
@@ -93,7 +93,7 @@ function Sidebar() {
         <Link
           key={to}
           to={to}
-          activeOptions={{ exact: to === "/" }}
+          activeOptions={{ exact: to === "/", includeSearch: false }}
           className="text-muted-foreground hover:bg-accent data-[status=active]:bg-accent data-[status=active]:text-foreground flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium"
         >
           <Icon className="size-5" aria-hidden />

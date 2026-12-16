@@ -46,3 +46,7 @@ export function longDate(date: string) {
 export function monthLabel(month: string) {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(utcDate(month));
 }
+
+export function shortMonth(date: string) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "short", year: "numeric" }).format(utcDate(date));
+}
