@@ -1,6 +1,7 @@
 package category_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -214,5 +215,31 @@ func TestCategoriesAreListedByKindThenPosition(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("List[%d] = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+type failingTargets struct{ err error }
+
+func (f failingTargets) EndNow(context.Context, uuid.UUID, uuid.UUID) error { return f.err }
+
+func TestACategoryStaysUnarchivedWhenItsTargetCannotBeEnded(t *testing.T) {
+	d := dbtest.Open(t)
+	repo := category.NewPostgres(d.Queries())
+	user := dbtest.NewUser(t, d.Queries())
+	rent := category.Category{ID: uuid.Must(uuid.NewV7()), Kind: category.Expense, Name: "Rent"}
+
+	if err := repo.Create(t.Context(), user, rent); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	boom, archived := errors.New("boom"), true
+	svc := category.NewService(category.Deps{Repo: repo, Tx: d, Targets: failingTargets{boom}})
+
+	if _, err := svc.Update(t.Context(), user, rent.ID, category.Change{Archived: &archived}); !errors.Is(err, boom) {
+		t.Errorf("Update = %v, want %v", err, boom)
+	}
+
+	if got, err := repo.Get(t.Context(), user, rent.ID); err != nil || got != rent {
+		t.Errorf("category = %+v, %v; want it unchanged: %+v", got, err, rent)
 	}
 }

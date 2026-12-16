@@ -31,11 +31,16 @@ type Transactor interface {
 	InTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
+type Targets interface {
+	EndNow(ctx context.Context, userID, categoryID uuid.UUID) error
+}
+
 type Deps struct {
-	Repo Repository
-	Keys Keys
-	Tx   Transactor
-	Now  func() time.Time
+	Repo    Repository
+	Keys    Keys
+	Tx      Transactor
+	Targets Targets
+	Now     func() time.Time
 }
 
 type Service struct {
@@ -157,7 +162,17 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, ch Change) (
 		return Category{}, err
 	}
 
-	err = s.d.Repo.Update(ctx, userID, c)
+	err = s.d.Tx.InTx(ctx, func(ctx context.Context) error {
+		if err := s.d.Repo.Update(ctx, userID, c); err != nil {
+			return err //nolint:wrapcheck // errNameTaken and ErrNotFound must reach the switch below as is
+		}
+
+		if ch.Archived != nil && *ch.Archived {
+			return s.d.Targets.EndNow(ctx, userID, id)
+		}
+
+		return nil
+	})
 
 	switch {
 	case errors.Is(err, errNameTaken):
