@@ -11,6 +11,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type BudgetTargetVersion struct {
+	UserID     uuid.UUID
+	CategoryID uuid.UUID
+	StartMonth time.Time
+	Amount     *int64
+	Currency   *string
+}
+
 type Category struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
