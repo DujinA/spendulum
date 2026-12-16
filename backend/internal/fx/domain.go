@@ -29,7 +29,7 @@ type Rate struct {
 }
 
 type Conversion struct {
-	// Minor units of Currency at full precision; Round it only for display.
+	// Minor units of Currency at full precision; Round it only for display. Nil when there is no rate.
 	Amount      *big.Rat
 	Currency    string
 	RateDate    time.Time
@@ -96,7 +96,7 @@ func (b *RateBook) Convert(amount int64, from, to string, on time.Time) (Convers
 	return Conversion{
 		Amount:      v,
 		Currency:    to,
-		RateDate:    olderRateDate(fromRate, toRate),
+		RateDate:    olderRateDate(fromRate.Date, toRate.Date),
 		Provisional: on.After(b.lastSynced),
 	}, nil
 }
@@ -125,16 +125,38 @@ func (b *RateBook) rateOn(code string, on time.Time) (Currency, Rate, error) {
 	return c, rs[i-1], nil
 }
 
-// EUR's implicit rate has no date, so the other rate dates the conversion.
-func olderRateDate(a, b Rate) time.Time {
-	switch {
-	case a.Date.IsZero():
-		return b.Date
-	case b.Date.IsZero() || a.Date.Before(b.Date):
-		return a.Date
-	default:
-		return b.Date
+// A zero date is left out, such as that of EUR's implicit rate.
+func olderRateDate(a, b time.Time) time.Time {
+	if a.IsZero() || (!b.IsZero() && b.Before(a)) {
+		return b
 	}
+
+	return a
+}
+
+// Total adds conversions at full precision. It has no amount when one has none, and its rate date is the oldest a provisional one uses.
+func Total(cs []Conversion) Conversion {
+	switch len(cs) {
+	case 0:
+		return Conversion{Amount: new(big.Rat)}
+	case 1:
+		c := cs[0]
+		if !c.Provisional {
+			c.RateDate = time.Time{}
+		}
+
+		return c
+	}
+
+	// Adding halves keeps most fractions short; one running sum over years of rates is far slower.
+	a, b := Total(cs[:len(cs)/2]), Total(cs[len(cs)/2:])
+	t := Conversion{Currency: a.Currency, RateDate: olderRateDate(a.RateDate, b.RateDate), Provisional: a.Provisional || b.Provisional}
+
+	if a.Amount != nil && b.Amount != nil {
+		t.Amount = new(big.Rat).Add(a.Amount, b.Amount)
+	}
+
+	return t
 }
 
 func pow10(n int) *big.Rat {

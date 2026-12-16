@@ -27,6 +27,12 @@ type Repository interface {
 	List(ctx context.Context, userID uuid.UUID, f Filter, after *Cursor, limit int) ([]Entry, error)
 	DayTotals(ctx context.Context, userID uuid.UUID, f Filter) ([]DayTotal, error)
 	RecentCurrencies(ctx context.Context, userID uuid.UUID, limit int) ([]string, error)
+	Dates
+}
+
+type Dates interface {
+	FirstEntryDate(ctx context.Context, userID uuid.UUID) (time.Time, bool, error)
+	// EarliestEntryDate is the earliest of any user, deleted entries included.
 	EarliestEntryDate(ctx context.Context) (time.Time, bool, error)
 }
 
@@ -297,21 +303,40 @@ func (s *Service) Summarize(ctx context.Context, userID uuid.UUID, f Filter, dis
 		return sum, nil
 	}
 
-	currencies, dates := []string{display}, []time.Time{}
-	for _, d := range days {
-		currencies, dates = append(currencies, d.Currency), append(dates, d.EntryDate)
-	}
-
-	book, err := s.book(ctx, userID, display, currencies, dates)
+	converted, err := s.convertDays(ctx, userID, days, display)
 	if err != nil {
 		return Summary{}, err
 	}
 
-	if sum.DisplayTotals, err = displayTotals(book, days, display); err != nil {
+	if sum.DisplayTotals, err = displayTotals(converted, display); err != nil {
 		return Summary{}, err
 	}
 
 	return sum, nil
+}
+
+// ConvertedDays totals the period's entries per category, currency and entry date, each total converted at its own date's rate.
+func (s *Service) ConvertedDays(ctx context.Context, userID uuid.UUID, from, to time.Time, display string) ([]ConvertedDay, error) {
+	days, err := s.d.Repo.DayTotals(ctx, userID, Filter{From: from, To: to})
+	if err != nil {
+		return nil, fmt.Errorf("entry: totals: %w", err)
+	}
+
+	return s.convertDays(ctx, userID, days, display)
+}
+
+func (s *Service) convertDays(ctx context.Context, userID uuid.UUID, days []DayTotal, display string) ([]ConvertedDay, error) {
+	currencies, dates := make([]string, len(days), len(days)+1), make([]time.Time, len(days))
+	for i, d := range days {
+		currencies[i], dates[i] = d.Currency, d.EntryDate
+	}
+
+	book, err := s.book(ctx, userID, display, append(currencies, display), dates)
+	if err != nil {
+		return nil, err
+	}
+
+	return convertDays(book, days, display)
 }
 
 func (s *Service) RecentCurrencies(ctx context.Context, userID uuid.UUID) ([]string, error) {
@@ -401,4 +426,8 @@ func (s *Service) acceptPrimary(ctx context.Context, userID uuid.UUID, code stri
 
 func (s *Service) EarliestEntryDate(ctx context.Context) (time.Time, bool, error) {
 	return s.d.Repo.EarliestEntryDate(ctx) //nolint:wrapcheck // the repository already says what failed
+}
+
+func (s *Service) FirstEntryDate(ctx context.Context, userID uuid.UUID) (time.Time, bool, error) {
+	return s.d.Repo.FirstEntryDate(ctx, userID) //nolint:wrapcheck // the repository already says what failed
 }

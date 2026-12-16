@@ -162,7 +162,10 @@ func (p *Postgres) DayTotals(ctx context.Context, userID uuid.UUID, f Filter) ([
 
 	out := make([]DayTotal, len(rows))
 	for i, r := range rows {
-		out[i] = DayTotal{Kind: category.Kind(r.Kind), Currency: r.Currency, EntryDate: r.EntryDate, Count: int(r.EntryCount), Amount: r.Total}
+		out[i] = DayTotal{
+			Kind: category.Kind(r.Kind), CategoryID: r.CategoryID, Currency: r.Currency, EntryDate: r.EntryDate,
+			Count: int(r.EntryCount), Amount: r.Total,
+		}
 	}
 
 	return out, nil
@@ -224,6 +227,16 @@ func nonEmpty(s string) *string {
 func (p *Postgres) EarliestEntryDate(ctx context.Context) (time.Time, bool, error) {
 	d, err := p.q.EarliestEntryDate(ctx)
 
+	return foundDate(d, err)
+}
+
+func (p *Postgres) FirstEntryDate(ctx context.Context, userID uuid.UUID) (time.Time, bool, error) {
+	d, err := p.q.FirstEntryDate(ctx, userID)
+
+	return foundDate(d, err)
+}
+
+func foundDate(d time.Time, err error) (time.Time, bool, error) {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return time.Time{}, false, nil

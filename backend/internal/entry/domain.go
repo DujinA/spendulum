@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math/big"
 	"regexp"
 	"strings"
 	"time"
@@ -191,11 +190,18 @@ type Total struct {
 
 // A DayTotal is per entry date because each date converts at its own rate.
 type DayTotal struct {
-	Kind      category.Kind
-	Currency  string
-	EntryDate time.Time
-	Count     int
-	Amount    int64
+	Kind       category.Kind
+	CategoryID uuid.UUID
+	Currency   string
+	EntryDate  time.Time
+	Count      int
+	Amount     int64
+}
+
+type ConvertedDay struct {
+	DayTotal
+
+	Conversion fx.Conversion
 }
 
 type DisplayTotal struct {
@@ -228,58 +234,50 @@ func typedTotals(days []DayTotal) []Total {
 	return out
 }
 
-func displayTotals(book *fx.RateBook, days []DayTotal, display string) ([]DisplayTotal, error) {
-	out := []DisplayTotal{}
+func convertDays(book *fx.RateBook, days []DayTotal, display string) ([]ConvertedDay, error) {
+	out := make([]ConvertedDay, len(days))
 
-	for _, kind := range []category.Kind{category.Expense, category.Income} {
-		total, ok, err := kindTotal(book, days, kind, display)
-		if err != nil {
+	for i, d := range days {
+		c, err := book.Convert(d.Amount, d.Currency, display, d.EntryDate)
+		if _, err := convertible(err, "convert a total"); err != nil {
 			return nil, err
 		}
 
-		if ok {
-			out = append(out, total)
-		}
+		out[i] = ConvertedDay{DayTotal: d, Conversion: c}
 	}
 
 	return out, nil
 }
 
-// kindTotal adds the kind's amounts converted at full precision and rounds the sum once (#10).
-func kindTotal(book *fx.RateBook, days []DayTotal, kind category.Kind, display string) (DisplayTotal, bool, error) {
-	sum, found := new(big.Rat), false
-	total := DisplayTotal{Kind: kind, Currency: display}
+// displayTotals leaves out a kind with no entry, or with an amount that has no rate yet, and rounds each total once (#10).
+func displayTotals(days []ConvertedDay, display string) ([]DisplayTotal, error) {
+	out := []DisplayTotal{}
 
-	for _, d := range days {
-		if d.Kind != kind {
+	for _, kind := range []category.Kind{category.Expense, category.Income} {
+		var cs []fx.Conversion
+
+		for _, d := range days {
+			if d.Kind == kind {
+				cs = append(cs, d.Conversion)
+			}
+		}
+
+		total := fx.Total(cs)
+		if len(cs) == 0 || total.Amount == nil {
 			continue
 		}
 
-		c, err := book.Convert(d.Amount, d.Currency, display, d.EntryDate)
-		if ok, err := convertible(err, "convert a total"); !ok {
-			return DisplayTotal{}, false, err
+		amount, err := fx.Round(total.Amount)
+		if ok, err := convertible(err, "round a total"); err != nil {
+			return nil, err
+		} else if !ok {
+			continue
 		}
 
-		sum.Add(sum, c.Amount)
-		found = true
-
-		if c.Provisional && (!total.Provisional || c.RateDate.Before(total.RateDate)) {
-			total.Provisional, total.RateDate = true, c.RateDate
-		}
+		out = append(out, DisplayTotal{Kind: kind, Amount: amount, Currency: display, Provisional: total.Provisional, RateDate: total.RateDate})
 	}
 
-	if !found {
-		return DisplayTotal{}, false, nil
-	}
-
-	amount, err := fx.Round(sum)
-	if ok, err := convertible(err, "round a total"); !ok {
-		return DisplayTotal{}, false, err
-	}
-
-	total.Amount = amount
-
-	return total, true, nil
+	return out, nil
 }
 
 func converted(book *fx.RateBook, e Entry, display string) (Converted, bool, error) {

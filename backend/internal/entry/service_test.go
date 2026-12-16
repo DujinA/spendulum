@@ -443,6 +443,10 @@ func (f *fakeRepo) EarliestEntryDate(context.Context) (time.Time, bool, error) {
 	return time.Time{}, false, nil
 }
 
+func (f *fakeRepo) FirstEntryDate(context.Context, uuid.UUID) (time.Time, bool, error) {
+	return time.Time{}, false, nil
+}
+
 func (f *fakeRepo) List(_ context.Context, _ uuid.UUID, _ entry.Filter, _ *entry.Cursor, limit int) ([]entry.Entry, error) {
 	var out []entry.Entry
 
