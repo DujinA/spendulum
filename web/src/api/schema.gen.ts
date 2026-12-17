@@ -137,7 +137,8 @@ export interface paths {
         /**
          * Delete a category that has no entries
          * @description A category with entries, deleted entries included, cannot be deleted
-         *     and answers 409; archive it instead.
+         *     and answers 409; archive it instead. A budget target does not stop the
+         *     delete: its versions are deleted with the category.
          */
         delete: operations["deleteCategory"];
         options?: never;
@@ -147,8 +148,77 @@ export interface paths {
          * @description Changes only the fields sent. A rename follows the same unique-name
          *     rule as creating. An archived category is left out of pickers and
          *     stays on its entries. The kind cannot change.
+         *
+         *     Archiving also ends the category's budget target, as `endBudgetTarget`
+         *     does, from the current month in the user's time zone. Unarchiving does
+         *     not bring the target back.
          */
         patch: operations["updateCategory"];
+        trace?: never;
+    };
+    "/api/categories/{id}/budget-target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The versions of a category's budget target
+         * @description Newest start month first. The target of a month is the version with the
+         *     latest start month in or before it; a month before the first version
+         *     has no target. The list is empty when the category never had a target.
+         */
+        get: operations["listBudgetTargetVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{id}/budget-target/{startMonth}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description The first month the change applies to, past, current or future, as `YYYY-MM`. */
+                startMonth: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a category's budget target from a month on
+         * @description Starts a version in that month, or replaces the one that already starts
+         *     there. Earlier months keep their target, and a version that starts later
+         *     still takes over in its own month. Expense and income categories can
+         *     both have a target.
+         *
+         *     The amount must be 0 or more, and the currency must be the primary
+         *     currency or one the rate provider supports. Anything else answers 422.
+         *     The target keeps its currency when the primary currency changes.
+         *
+         *     The request carries no `Idempotency-Key`: sending it again changes
+         *     nothing more.
+         */
+        put: operations["setBudgetTarget"];
+        post?: never;
+        /**
+         * End a category's budget target from a month on
+         * @description Starts a "no target" version in that month, or replaces the one that
+         *     already starts there, and removes every version that starts later, so
+         *     none of them brings the target back. Earlier months keep their target.
+         *     A category that has no target to end gets no new version.
+         */
+        delete: operations["endBudgetTarget"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/vendors": {
@@ -518,6 +588,24 @@ export interface components {
         CategoryOrder: {
             kind: components["schemas"]["Kind"];
             ids: string[];
+        };
+        BudgetTarget: {
+            /**
+             * Format: int64
+             * @description The amount per month, in minor units of `currency`.
+             */
+            amount: number;
+            /** @description The ISO 4217 code the amount is in. */
+            currency: string;
+        };
+        BudgetTargetVersion: {
+            /**
+             * @description The first month the version applies to, as `YYYY-MM`.
+             * @example 2026-03
+             */
+            startMonth: string;
+            /** @description Absent when the category has no target from this month on. */
+            target?: components["schemas"]["BudgetTarget"];
         };
         NewEntry: {
             kind: components["schemas"]["Kind"];
@@ -1081,6 +1169,88 @@ export interface operations {
             404: components["responses"]["NotFound"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    listBudgetTargetVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTargetVersion"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setBudgetTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description The first month the change applies to, past, current or future, as `YYYY-MM`. */
+                startMonth: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetTarget"];
+            };
+        };
+        responses: {
+            /** @description The target applies from that month. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    endBudgetTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description The first month the change applies to, past, current or future, as `YYYY-MM`. */
+                startMonth: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The category has no target from that month on. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
         };
     };
     listVendors: {

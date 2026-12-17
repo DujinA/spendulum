@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/DujinA/spendulum/backend/internal/auth"
+	"github.com/DujinA/spendulum/backend/internal/budget"
 	"github.com/DujinA/spendulum/backend/internal/category"
 	"github.com/DujinA/spendulum/backend/internal/entry"
 	"github.com/DujinA/spendulum/backend/internal/fx"
@@ -30,21 +31,33 @@ func newAuthService(d *db.DB) *auth.Service {
 		Limiter: auth.NewLimiter(),
 		Defaults: []auth.AccountDefaults{
 			settings.NewService(settings.Deps{Repo: settings.NewPostgres(q)}),
-			newCategoryService(d),
+			newCategoryService(d, newBudgetService(d)),
 		},
 	})
 }
 
-func newCategoryService(d *db.DB) *category.Service {
+func newCategoryService(d *db.DB, targets *budget.Service) *category.Service {
 	repo := category.NewPostgres(d.Queries())
 
-	return category.NewService(category.Deps{Repo: repo, Keys: repo, Tx: d})
+	return category.NewService(category.Deps{Repo: repo, Keys: repo, Tx: d, Targets: targets})
+}
+
+func newBudgetService(d *db.DB) *budget.Service {
+	q := d.Queries()
+
+	return budget.NewService(budget.Deps{
+		Repo:       budget.NewPostgres(q),
+		Tx:         d,
+		Settings:   settings.NewService(settings.Deps{Repo: settings.NewPostgres(q)}),
+		Currencies: fx.NewService(fx.Deps{Repo: fx.NewPostgres(q)}),
+	})
 }
 
 func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 	q := d.Queries()
 	fxSvc := fx.NewService(fx.Deps{Repo: fx.NewPostgres(q)})
 	settingsSvc := settings.NewService(settings.Deps{Repo: settings.NewPostgres(q), Currencies: fxSvc})
+	budgetSvc := newBudgetService(d)
 
 	var entrySvc *entry.Service
 
@@ -63,7 +76,8 @@ func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 		Logger:     logger,
 		Auth:       auth.NewHandler(newAuthService(d), logger, cfg.CookieSecure, cfg.TrustedProxies),
 		Settings:   settings.NewHandler(settingsSvc),
-		Categories: category.NewHandler(newCategoryService(d)),
+		Categories: category.NewHandler(newCategoryService(d, budgetSvc)),
+		Targets:    budget.NewHandler(budgetSvc),
 		Vendors:    vendors.NewHandler(vendorSvc),
 		Entries:    entry.NewHandler(entrySvc, logger),
 		Currencies: fx.NewHandler(fxSvc),

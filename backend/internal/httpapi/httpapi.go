@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/DujinA/spendulum/backend/internal/auth"
+	"github.com/DujinA/spendulum/backend/internal/budget"
 	"github.com/DujinA/spendulum/backend/internal/category"
 	"github.com/DujinA/spendulum/backend/internal/entry"
 	"github.com/DujinA/spendulum/backend/internal/fx"
@@ -26,6 +27,7 @@ type Deps struct {
 	Auth       auth.Handler
 	Settings   settings.Handler
 	Categories category.Handler
+	Targets    budget.Handler
 	Vendors    vendors.Handler
 	Entries    entry.Handler
 	Currencies fx.Handler
@@ -35,6 +37,7 @@ type Deps struct {
 type (
 	settingsHandler = settings.Handler
 	categoryHandler = category.Handler
+	budgetHandler   = budget.Handler
 	vendorsHandler  = vendors.Handler
 	entryHandler    = entry.Handler
 	currencyHandler = fx.Handler
@@ -45,6 +48,7 @@ type server struct {
 	auth.Handler
 	settingsHandler
 	categoryHandler
+	budgetHandler
 	vendorsHandler
 	entryHandler
 	currencyHandler
@@ -56,7 +60,7 @@ func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 
 	strict := gen.NewStrictHandlerWithOptions(
-		server{probes{db: d.DB, logger: d.Logger}, d.Auth, d.Settings, d.Categories, d.Vendors, d.Entries, d.Currencies},
+		server{probes{db: d.DB, logger: d.Logger}, d.Auth, d.Settings, d.Categories, d.Targets, d.Vendors, d.Entries, d.Currencies},
 		nil,
 		gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  requestError(d.Logger),

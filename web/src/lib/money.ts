@@ -79,6 +79,10 @@ export function parseAmount(text: string, currency: Currency) {
   return Number(whole + fraction.padEnd(currency.minorUnits, "0"));
 }
 
+export function amountExample(currency: Currency) {
+  return currency.minorUnits > 0 ? `1780.${"8".padEnd(currency.minorUnits, "0")}` : "1780";
+}
+
 export function fitTyped(typed: string, currency: Currency) {
   const [whole = "", fraction] = typed.split(".");
   if (fraction === undefined) return typed;

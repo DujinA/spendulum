@@ -56,7 +56,7 @@ export function CurrencySheet({
   );
 }
 
-function CurrencyList({
+export function CurrencyList({
   primaryCurrency,
   selected,
   onPick,

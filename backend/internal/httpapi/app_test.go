@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/DujinA/spendulum/backend/internal/auth"
+	"github.com/DujinA/spendulum/backend/internal/budget"
 	"github.com/DujinA/spendulum/backend/internal/category"
 	"github.com/DujinA/spendulum/backend/internal/entry"
 	"github.com/DujinA/spendulum/backend/internal/fx"
@@ -59,8 +60,9 @@ func newApp(t *testing.T, opts ...appOption) *app {
 	logger := slog.New(slog.NewJSONHandler(a.logs, nil))
 	fxSvc := fx.NewService(fx.Deps{Repo: fx.NewPostgres(d.Queries())})
 	settingsSvc := settings.NewService(settings.Deps{Repo: settings.NewPostgres(d.Queries()), Currencies: fxSvc})
+	budgetSvc := budget.NewService(budget.Deps{Repo: budget.NewPostgres(d.Queries()), Tx: d, Settings: settingsSvc, Currencies: fxSvc, Now: a.clock})
 	categoryRepo := category.NewPostgres(d.Queries())
-	categorySvc := category.NewService(category.Deps{Repo: categoryRepo, Keys: categoryRepo, Tx: d, Now: a.clock})
+	categorySvc := category.NewService(category.Deps{Repo: categoryRepo, Keys: categoryRepo, Tx: d, Targets: budgetSvc, Now: a.clock})
 
 	var entrySvc *entry.Service
 
@@ -91,6 +93,7 @@ func newApp(t *testing.T, opts ...appOption) *app {
 		Auth:       auth.NewHandler(a.auth, logger, true, []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16")}),
 		Settings:   settings.NewHandler(settingsSvc),
 		Categories: category.NewHandler(categorySvc),
+		Targets:    budget.NewHandler(budgetSvc),
 		Vendors:    vendors.NewHandler(vendorSvc),
 		Entries:    entry.NewHandler(entrySvc, logger),
 		Currencies: fx.NewHandler(fxSvc),

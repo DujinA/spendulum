@@ -36,3 +36,8 @@ export function longDate(date: string) {
     utcDate(date),
   );
 }
+
+// Takes a "YYYY-MM" month.
+export function monthLabel(month: string) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(utcDate(month));
+}

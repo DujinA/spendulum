@@ -50,6 +50,26 @@ func (e ProbeStatusStatus) Valid() bool {
 	}
 }
 
+// BudgetTarget defines model for BudgetTarget.
+type BudgetTarget struct {
+	// Amount The amount per month, in minor units of `currency`.
+	Amount *int64 `json:"amount"`
+
+	// Currency The ISO 4217 code the amount is in.
+	Currency string `json:"currency"`
+}
+
+// BudgetTargetVersion defines model for BudgetTargetVersion.
+type BudgetTargetVersion struct {
+	// StartMonth The first month the version applies to, as `YYYY-MM`.
+	//
+	// Example: 2026-03
+	StartMonth string `json:"startMonth"`
+
+	// Target Absent when the category has no target from this month on.
+	Target *BudgetTarget `json:"target,omitempty"`
+}
+
 // Category defines model for Category.
 type Category struct {
 	// Archived Left out of pickers, still on its entries.
@@ -501,6 +521,9 @@ type ReorderCategoriesJSONRequestBody = CategoryOrder
 // UpdateCategoryJSONRequestBody defines body for UpdateCategory for application/json ContentType.
 type UpdateCategoryJSONRequestBody = CategoryChange
 
+// SetBudgetTargetJSONRequestBody defines body for SetBudgetTarget for application/json ContentType.
+type SetBudgetTargetJSONRequestBody = BudgetTarget
+
 // CreateEntryJSONRequestBody defines body for CreateEntry for application/json ContentType.
 type CreateEntryJSONRequestBody = NewEntry
 
@@ -536,6 +559,15 @@ type ServerInterface interface {
 	// UpdateCategory Rename, change the note of, archive or unarchive a category
 	// (PATCH /api/categories/{id})
 	UpdateCategory(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListBudgetTargetVersions The versions of a category's budget target
+	// (GET /api/categories/{id}/budget-target)
+	ListBudgetTargetVersions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// EndBudgetTarget End a category's budget target from a month on
+	// (DELETE /api/categories/{id}/budget-target/{startMonth})
+	EndBudgetTarget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, startMonth string)
+	// SetBudgetTarget Change a category's budget target from a month on
+	// (PUT /api/categories/{id}/budget-target/{startMonth})
+	SetBudgetTarget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, startMonth string)
 	// ListCurrencies The currencies an entry can be in
 	// (GET /api/currencies)
 	ListCurrencies(w http.ResponseWriter, r *http.Request)
@@ -742,6 +774,102 @@ func (siw *ServerInterfaceWrapper) UpdateCategory(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCategory(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBudgetTargetVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListBudgetTargetVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBudgetTargetVersions(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndBudgetTarget operation middleware
+func (siw *ServerInterfaceWrapper) EndBudgetTarget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "startMonth" -------------
+	var startMonth string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "startMonth", r.PathValue("startMonth"), &startMonth, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "startMonth", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndBudgetTarget(w, r, id, startMonth)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBudgetTarget operation middleware
+func (siw *ServerInterfaceWrapper) SetBudgetTarget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "startMonth" -------------
+	var startMonth string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "startMonth", r.PathValue("startMonth"), &startMonth, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "startMonth", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBudgetTarget(w, r, id, startMonth)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1567,6 +1695,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/categories/order", wrapper.ReorderCategories)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/categories/{id}", wrapper.DeleteCategory)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/categories/{id}", wrapper.UpdateCategory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/categories/{id}/budget-target", wrapper.ListBudgetTargetVersions)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/categories/{id}/budget-target/{startMonth}", wrapper.EndBudgetTarget)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/categories/{id}/budget-target/{startMonth}", wrapper.SetBudgetTarget)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/vendors", wrapper.ListVendors)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/vendors/{id}", wrapper.DeleteVendor)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/vendors/{id}", wrapper.UpdateVendor)
@@ -2023,6 +2154,255 @@ type UpdateCategory422ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateCategory422ApplicationProblemPlusJSONResponse) VisitUpdateCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableContentApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgetTargetVersionsRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type ListBudgetTargetVersionsResponseObject interface {
+	VisitListBudgetTargetVersionsResponse(w http.ResponseWriter) error
+}
+
+type ListBudgetTargetVersions200JSONResponse []BudgetTargetVersion
+
+func (response ListBudgetTargetVersions200JSONResponse) VisitListBudgetTargetVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgetTargetVersions400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListBudgetTargetVersions400ApplicationProblemPlusJSONResponse) VisitListBudgetTargetVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgetTargetVersions401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListBudgetTargetVersions401ApplicationProblemPlusJSONResponse) VisitListBudgetTargetVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgetTargetVersions404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListBudgetTargetVersions404ApplicationProblemPlusJSONResponse) VisitListBudgetTargetVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndBudgetTargetRequestObject struct {
+	Id         openapi_types.UUID `json:"id"`
+	StartMonth string             `json:"startMonth"`
+}
+
+type EndBudgetTargetResponseObject interface {
+	VisitEndBudgetTargetResponse(w http.ResponseWriter) error
+}
+
+type EndBudgetTarget204Response struct {
+}
+
+func (response EndBudgetTarget204Response) VisitEndBudgetTargetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EndBudgetTarget400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response EndBudgetTarget400ApplicationProblemPlusJSONResponse) VisitEndBudgetTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndBudgetTarget401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response EndBudgetTarget401ApplicationProblemPlusJSONResponse) VisitEndBudgetTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndBudgetTarget404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response EndBudgetTarget404ApplicationProblemPlusJSONResponse) VisitEndBudgetTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndBudgetTarget415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response EndBudgetTarget415ApplicationProblemPlusJSONResponse) VisitEndBudgetTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetBudgetTargetRequestObject struct {
+	Id         openapi_types.UUID `json:"id"`
+	StartMonth string             `json:"startMonth"`
+	Body       *SetBudgetTargetJSONRequestBody
+}
+
+type SetBudgetTargetResponseObject interface {
+	VisitSetBudgetTargetResponse(w http.ResponseWriter) error
+}
+
+type SetBudgetTarget204Response struct {
+}
+
+func (response SetBudgetTarget204Response) VisitSetBudgetTargetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetBudgetTarget400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response SetBudgetTarget400ApplicationProblemPlusJSONResponse) VisitSetBudgetTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetBudgetTarget401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response SetBudgetTarget401ApplicationProblemPlusJSONResponse) VisitSetBudgetTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetBudgetTarget404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response SetBudgetTarget404ApplicationProblemPlusJSONResponse) VisitSetBudgetTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetBudgetTarget415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response SetBudgetTarget415ApplicationProblemPlusJSONResponse) VisitSetBudgetTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetBudgetTarget422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableContentApplicationProblemPlusJSONResponse
+}
+
+func (response SetBudgetTarget422ApplicationProblemPlusJSONResponse) VisitSetBudgetTargetResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableContentApplicationProblemPlusJSONResponse); err != nil {
@@ -3402,6 +3782,15 @@ type StrictServerInterface interface {
 	// UpdateCategory Rename, change the note of, archive or unarchive a category
 	// (PATCH /api/categories/{id})
 	UpdateCategory(ctx context.Context, request UpdateCategoryRequestObject) (UpdateCategoryResponseObject, error)
+	// ListBudgetTargetVersions The versions of a category's budget target
+	// (GET /api/categories/{id}/budget-target)
+	ListBudgetTargetVersions(ctx context.Context, request ListBudgetTargetVersionsRequestObject) (ListBudgetTargetVersionsResponseObject, error)
+	// EndBudgetTarget End a category's budget target from a month on
+	// (DELETE /api/categories/{id}/budget-target/{startMonth})
+	EndBudgetTarget(ctx context.Context, request EndBudgetTargetRequestObject) (EndBudgetTargetResponseObject, error)
+	// SetBudgetTarget Change a category's budget target from a month on
+	// (PUT /api/categories/{id}/budget-target/{startMonth})
+	SetBudgetTarget(ctx context.Context, request SetBudgetTargetRequestObject) (SetBudgetTargetResponseObject, error)
 	// ListCurrencies The currencies an entry can be in
 	// (GET /api/currencies)
 	ListCurrencies(ctx context.Context, request ListCurrenciesRequestObject) (ListCurrenciesResponseObject, error)
@@ -3648,6 +4037,93 @@ func (sh *strictHandler) UpdateCategory(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCategoryResponseObject); ok {
 		if err := validResponse.VisitUpdateCategoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBudgetTargetVersions operation middleware
+func (sh *strictHandler) ListBudgetTargetVersions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ListBudgetTargetVersionsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBudgetTargetVersions(ctx, request.(ListBudgetTargetVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBudgetTargetVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBudgetTargetVersionsResponseObject); ok {
+		if err := validResponse.VisitListBudgetTargetVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndBudgetTarget operation middleware
+func (sh *strictHandler) EndBudgetTarget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, startMonth string) {
+	var request EndBudgetTargetRequestObject
+
+	request.Id = id
+	request.StartMonth = startMonth
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EndBudgetTarget(ctx, request.(EndBudgetTargetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndBudgetTarget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndBudgetTargetResponseObject); ok {
+		if err := validResponse.VisitEndBudgetTargetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetBudgetTarget operation middleware
+func (sh *strictHandler) SetBudgetTarget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, startMonth string) {
+	var request SetBudgetTargetRequestObject
+
+	request.Id = id
+	request.StartMonth = startMonth
+
+	var body SetBudgetTargetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetBudgetTarget(ctx, request.(SetBudgetTargetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetBudgetTarget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetBudgetTargetResponseObject); ok {
+		if err := validResponse.VisitSetBudgetTargetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

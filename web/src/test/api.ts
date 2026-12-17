@@ -444,17 +444,26 @@ function nameKey(name: string) {
   return name.normalize("NFD").replace(/[đĐ]/g, "d").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 }
 
+type BudgetTarget = components["schemas"]["BudgetTarget"];
+type BudgetTargetVersion = components["schemas"]["BudgetTargetVersion"];
+
 export interface FakeCategoriesOptions {
   categories?: Category[];
   inUse?: string[];
+  // Budget target versions by category id.
+  targets?: Record<string, BudgetTargetVersion[]>;
 }
 
 export function fakeCategoriesApi({
   categories = [groceries, eatingOut, otherExpense, oldHobby, salary, otherIncome],
   inUse = [],
+  targets = {},
 }: FakeCategoriesOptions = {}) {
   const state = {
     categories: categories.map((c) => ({ ...c })),
+    targets: { ...targets },
+    targetChanges: [] as { categoryId: string; startMonth: string; target?: BudgetTarget }[],
+    failTargets: 0,
     creates: [] as { idempotencyKey: string | null; body: NewCategory }[],
     changes: [] as { id: string; body: CategoryChange }[],
     orders: [] as CategoryOrder[],
@@ -482,8 +491,37 @@ export function fakeCategoriesApi({
     const existing = state.categories.find((c) => c.kind === kind && c.id !== exceptId && nameKey(c.name) === nameKey(name));
     return existing && problem(422, "Unprocessable Content", `An ${kind} category named “${existing.name}” already exists.`);
   };
+  const failsTarget = () => state.failTargets > 0 && state.failTargets-- > 0;
+  const replaceVersions = (id: string, kept: (v: BudgetTargetVersion) => boolean, added: BudgetTargetVersion) => {
+    state.targets[id] = [...(state.targets[id] ?? []).filter(kept), added].toSorted((a, b) =>
+      b.startMonth.localeCompare(a.startMonth),
+    );
+  };
 
   server.use(
+    http.get<{ id: string }>("*/api/categories/:id/budget-target", ({ params }) =>
+      failsTarget()
+        ? problem(503, "Service Unavailable", "")
+        : HttpResponse.json<BudgetTargetVersion[]>(state.targets[params.id] ?? []),
+    ),
+    http.put<{ id: string; startMonth: string }, BudgetTarget>(
+      "*/api/categories/:id/budget-target/:startMonth",
+      async ({ request, params: { id, startMonth } }) => {
+        const target = await request.json();
+        state.targetChanges.push({ categoryId: id, startMonth, target });
+        if (failsTarget()) return problem(422, "Unprocessable Content", "The currency is not one the exchange-rate provider supports.");
+        replaceVersions(id, (v) => v.startMonth !== startMonth, { startMonth, target });
+        return new HttpResponse(null, { status: 204 });
+      },
+    ),
+    http.delete<{ id: string; startMonth: string }>(
+      "*/api/categories/:id/budget-target/:startMonth",
+      ({ params: { id, startMonth } }) => {
+        state.targetChanges.push({ categoryId: id, startMonth });
+        replaceVersions(id, (v) => v.startMonth < startMonth, { startMonth });
+        return new HttpResponse(null, { status: 204 });
+      },
+    ),
     http.get("*/api/categories", ({ request }) =>
       HttpResponse.json<Category[]>(listed(new URL(request.url).searchParams.get("includeArchived") === "true")),
     ),

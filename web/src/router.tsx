@@ -178,7 +178,12 @@ const categoriesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/more/categories",
   component: CategoriesScreen,
-  loader: ({ context: { queryClient, api } }) => queryClient.query(allCategoriesQuery(api)),
+  loader: ({ context: { queryClient, api } }) =>
+    Promise.all([
+      queryClient.query(settingsQuery(api)),
+      queryClient.query(currenciesQuery(api)),
+      queryClient.query(allCategoriesQuery(api)),
+    ]),
 });
 
 export interface VendorsSearch {
