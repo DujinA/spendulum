@@ -34,9 +34,40 @@ Create a GitHub issue.
 
 Read it as in **Read an issue** above.
 
+## The project map
+
+`task map` builds `map.html` (git-ignored) from every issue in the repo and opens it. It leaves out issues closed as not planned and issues opened by bots. Change the issue, and the map follows:
+
+| On the map | Comes from |
+|---|---|
+| Goal | an issue with sub-issues, such as #23 for v1; its sub-issues are grouped under it |
+| Done, as a timeline | closed as completed, in the order they were closed |
+| Arrows | the blocked-by links, also between finished issues |
+| Needs a decision | open, with the `needs-info` label |
+| Waits for another issue | open, with an open blocked-by issue (see **Blocking** below) |
+| Can start now | every other open issue |
+| **Next** tag | the `next` label |
+| **Operator** tag | the `ready-for-human` label |
+| What, Why, Constraints, Steps | `## What to build` (or the text before the first heading), `## Why` (or `## Problem`), `## Constraints`, `## Acceptance criteria` (or `## Steps`) |
+| Decision | the maintainers' comments, on a `wayfinder:*` issue |
+| How | the description of the merged pull request that closes the issue, up to its first heading and without tables |
+
+- **Agreed new work**: create it as a sub-issue of its goal with those sections, its blocked-by links and its triage label.
+- **Agreed new version or larger effort**: create a parent issue for it. It becomes a goal as soon as it has a sub-issue.
+- **Done by hand**, such as a `ready-for-human` issue: once the user confirms it is done, `gh issue close <n> --reason completed`.
+- **Agreed as next**: add the `next` label. The map ignores it once the issue closes.
+- **Open question that blocks an issue**: replace its `ready-for-agent` or `ready-for-human` label with `needs-info` and add an `## Open question` section that names the label you replaced. Once it is answered, write the answer into the issue, remove that section and put that label back.
+- **Moved to a later version**: keep the issue open and move it to that goal: `gh issue edit <n> --parent <goal> --remove-milestone`. Create the goal first if there is none.
+- **Dropped**: `gh issue close <n> --reason "not planned"`. It leaves the map.
+- **Rules for every issue of a goal** go in **Constraints on every issue** in the goal. A new goal starts with the rules of the previous one that still apply.
+
+The issues and their fields are public: write nothing private or financial in them.
+
+`node scripts/map.mjs` rebuilds the map without opening it and names every issue that has no Why or Constraints.
+
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+Used by `/wayfinder`. In this section, **map** means a planning issue, not the project map above. The **map** is a single issue with **child** issues as tickets.
 
 - **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.

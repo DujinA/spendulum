@@ -35,6 +35,7 @@ backend/                    Go module
 web/                        Vite + React PWA; tests sit beside the code
 deploy/                     Go module: Kustomize base, overlays/prod, argocd/ (app-of-apps), manifest tests
 e2e/                        Playwright, compose.e2e.yaml, stubs/
+scripts/                    map.mjs, the project map (task map)
 docs/adr/  docs/agents/     decisions and agent guides
 .github/                    ci.yml (CI calls task targets), actions/setup, scripts/deploy-prod.sh, rulesets/
 ```
@@ -51,12 +52,13 @@ Prerequisites: Go, a C compiler (sqlc builds with cgo), Node 26 LTS, pnpm, Task 
 | `task gen` | oapi-codegen (strict server), sqlc and openapi-typescript |
 | `task lint` | Redocly on `api/openapi.yaml`, golangci-lint (pinned, strict), govulncheck, eslint, `tsc`, `task manifests` |
 | `task manifests` | `kustomize build` of every overlay and `deploy/argocd/`, `kubeconform -strict` with CRD schemas, and the manifest tests in `deploy/` |
-| `task test` | `go test -race ./...` (PostgreSQL through testcontainers, so Docker must run) and Vitest |
+| `task test` | `go test -race ./...` (PostgreSQL through testcontainers, so Docker must run), Vitest and the map script tests |
 | `task migrations` | Goose up on an empty database, and the ADR 0008 checks: migrations on `master` unchanged, new versions after the last one there |
 | `task check` | `task gen`, `git diff --exit-code`, `task lint`, `task test`. Stage your changes first: the diff compares the tree with the index |
 | `task e2e` | builds the image and runs the Playwright smoke tests on WebKit (iPhone 15) and Chromium |
 | `task migrate` | applies pending migrations to the dev database |
 | `task build` | builds the image as `spendulum:dev` |
+| `task map` | builds `map.html`, the project map, from the GitHub issues and opens it |
 
 Run `task check` before every push. Also run `task e2e` when a user journey or the `Dockerfile` changed.
 
@@ -85,6 +87,18 @@ Keep comments to a minimum: the default is none. Names, types and tests carry th
 7. UI changes work at 390 px width and in dark mode, with screenshots in the PR.
 8. The PR title is a Conventional Commit (squash merge makes it the commit message).
 9. Every query on a user-owned table is scoped by user, and each repository has a two-user test (ADR 0009).
+
+## Keep the project map current
+
+`task map` draws the whole project, product and platform, from the GitHub issues, so the issues are the map. In the same turn, update the issues, rebuild with `node scripts/map.mjs` and tell the user what changed, when:
+
+- work is finished: a merged PR closes its issue, so only rebuild; work done by hand has no PR, so close its issue once the user confirms it is done;
+- the user agrees to new work, to what comes next, to dropping an issue, or to a changed scope, reason, dependency or constraint;
+- an open question blocks an existing issue.
+
+The user's agreement is the approval to edit the issues. Ideas, plans and options stay off the map until the user agrees to them. Small changes with no issue stay off it too.
+
+What to change on the issue for each case: **The project map** in `docs/agents/issue-tracker.md`.
 
 ## PR body
 
