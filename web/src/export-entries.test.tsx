@@ -158,6 +158,41 @@ describe("exporting entries as CSV", () => {
     expect(downloads).toEqual([]);
   });
 
+  it("stops a running export at the tap on Log out, not only once the server has answered", async () => {
+    const { exports } = setup("/more");
+    const held = () => {
+      let release: () => void = () => undefined;
+      const until = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return { until, release };
+    };
+    const [csvAnswer, logoutAnswer] = [held(), held()];
+    exports.held = csvAnswer.until;
+    server.use(
+      http.delete("*/api/session", async () => {
+        await logoutAnswer.until;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await tapExport();
+    await waitFor(() => {
+      expect(exports.searches).toHaveLength(1);
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+    csvAnswer.release();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Export/ })).toBeEnabled();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(downloads).toEqual([]);
+    expect(screen.queryByText(/Could not export/)).not.toBeInTheDocument();
+    logoutAnswer.release();
+    expect(await screen.findByLabelText("Email")).toBeInTheDocument();
+  });
+
   it("stops a running export when the user logs out, so the next user never gets its file", async () => {
     const { app, exports } = setup("/more");
     let release: () => void = () => undefined;

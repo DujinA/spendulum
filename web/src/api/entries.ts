@@ -112,10 +112,12 @@ export function entrySummaryQuery(api: ApiClient, filter: EntryFilter) {
   });
 }
 
+export const entryExportQueryKey = ["entryExport"] as const;
+
 // A query, so that clearing the cache when the session ends stops the export.
 export function exportQuery(api: ApiClient, filter: EntryFilter) {
   return queryOptions({
-    queryKey: ["entryExport", filter],
+    queryKey: [...entryExportQueryKey, filter],
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/entries/export", { params: { query: filter }, parseAs: "blob", signal });
       if (!data) throw apiError(response, error);
