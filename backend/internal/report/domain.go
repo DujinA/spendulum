@@ -11,7 +11,7 @@ import (
 	"github.com/DujinA/spendulum/backend/internal/fx"
 )
 
-// Period is calendar days in UTC, both ends included. A zero From is the month of the first entry, a zero To the end of the current month.
+// Period is calendar days in UTC, both ends included. A zero From is the month of the first entry or the current month, whichever comes first; a zero To the end of the current month.
 type Period struct {
 	From, To time.Time
 }

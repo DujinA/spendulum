@@ -515,7 +515,8 @@ export interface paths {
          *     of their own entry date. Deleted entries are left out.
          *
          *     Without `from` the period starts with the month of the user's first
-         *     entry, and without `to` it ends with the current month. "Today" and
+         *     entry, or with the current month if that comes first, and without `to`
+         *     it ends with the current month. "Today" and
          *     the current month are decided in the user's time zone.
          *
          *     Figures are in `displayCurrency`, or in the primary currency when it
