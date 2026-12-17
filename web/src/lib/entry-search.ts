@@ -1,5 +1,5 @@
 import type { EntryFilter, Kind } from "@/api/entries";
-import { addDays } from "@/lib/dates";
+import { isDate } from "@/lib/dates";
 import { isPeriod, periodRange, type Period } from "@/lib/periods";
 
 export interface EntriesSearch {
@@ -18,11 +18,6 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 function isUuid(value: unknown): value is string {
   return typeof value === "string" && uuidPattern.test(value);
-}
-
-// A real calendar day: 2026-02-30 is not one.
-function isDate(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
 }
 
 // Every field comes back, undefined when unreadable, since the router keeps the raw value of a field left out.

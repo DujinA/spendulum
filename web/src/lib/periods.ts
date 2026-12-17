@@ -29,7 +29,7 @@ function monthEnd(date: string) {
   return addDays(monthStart(date, 1), -1);
 }
 
-export function periodRange(period: Period | undefined, today: string, custom: DateRange = {}): DateRange {
+export function periodRange(period: Period | undefined, today: string, custom: DateRange = {}): { from?: string; to?: string } {
   switch (period) {
     case undefined:
       return {};

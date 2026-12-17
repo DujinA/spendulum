@@ -40,7 +40,7 @@ ORDER BY e.entry_date DESC, e.created_at DESC, e.id DESC
 LIMIT @max_rows;
 
 -- name: EntryDayTotals :many
-SELECT e.kind, e.currency, e.entry_date, count(*) AS entry_count, sum(e.amount)::bigint AS total
+SELECT e.kind, e.currency, e.entry_date, e.category_id, count(*) AS entry_count, sum(e.amount)::bigint AS total
 FROM entries e
 JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
@@ -59,8 +59,11 @@ WHERE e.user_id = @user_id AND e.deleted_at IS NULL
         OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= sqlc.narg(number)::text::numeric
             AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
                 < sqlc.narg(number)::text::numeric + power(10::numeric, -scale(sqlc.narg(number)::text::numeric))))
-GROUP BY e.kind, e.currency, e.entry_date
-ORDER BY e.kind, e.currency, e.entry_date;
+GROUP BY e.kind, e.currency, e.entry_date, e.category_id
+ORDER BY e.kind, e.currency, e.entry_date, e.category_id;
+
+-- name: FirstEntryDate :one
+SELECT entry_date FROM entries WHERE user_id = $1 AND deleted_at IS NULL ORDER BY entry_date LIMIT 1;
 
 -- name: RecentEntryCurrencies :many
 SELECT currency FROM entries

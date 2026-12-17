@@ -95,6 +95,27 @@ type CategoryOrder struct {
 	Kind Kind                 `json:"kind"`
 }
 
+// CategoryTotals defines model for CategoryTotals.
+type CategoryTotals struct {
+	Archived bool `json:"archived"`
+
+	// Average The monthly average: the total of the completed months that lie
+	// wholly in the period, divided by their number. Months before the
+	// user's first entry are not counted. A later month without entries
+	// in this category counts as zero. Absent when no month counts.
+	Average    *Figure            `json:"average,omitempty"`
+	CategoryId openapi_types.UUID `json:"categoryId"`
+	Kind       Kind               `json:"kind"`
+	Name       string             `json:"name"`
+
+	// SoFar The total of the current month. Present when the period includes
+	// the current month from its first day through today.
+	SoFar *Figure `json:"soFar,omitempty"`
+
+	// Total A total in the display currency.
+	Total Figure `json:"total"`
+}
+
 // ConvertedAmount The amount in the display currency, at the rate of the entry date.
 // Present only in a list with `displayCurrency`, and absent when that
 // date has no rate yet.
@@ -125,6 +146,30 @@ type Currency struct {
 
 	// MinorUnits The digits after the decimal point; an amount in this currency is an integer of these units.
 	MinorUnits int `json:"minorUnits"`
+}
+
+// Dashboard defines model for Dashboard.
+type Dashboard struct {
+	// Categories Expense categories first, then income, each in manual order. An archived category is listed only when it has an entry in the period.
+	Categories []CategoryTotals `json:"categories"`
+
+	// Currency The ISO 4217 code of the currency every figure is in.
+	Currency string `json:"currency"`
+
+	// EntryCount The number of entries in the period.
+	EntryCount int `json:"entryCount"`
+
+	// From The first day of the period.
+	From openapi_types.Date `json:"from"`
+
+	// Months The calendar months of the period, oldest first, each with its
+	// entries in the period. Months after the current one are listed
+	// only up to the period's last entry.
+	Months []MonthTotals `json:"months"`
+
+	// To The last day of the period.
+	To     openapi_types.Date `json:"to"`
+	Totals PeriodTotals       `json:"totals"`
 }
 
 // DisplayTotal defines model for DisplayTotal.
@@ -219,6 +264,18 @@ type EntryTotal struct {
 	Kind     Kind   `json:"kind"`
 }
 
+// Figure A total in the display currency.
+type Figure struct {
+	// Amount In minor units of the display currency, rounded half away from zero. Absent when one of its amounts has no rate yet.
+	Amount *int64 `json:"amount,omitempty"`
+
+	// Provisional At least one amount uses an earlier day's rate because its entry date's rate is not published yet.
+	Provisional bool `json:"provisional"`
+
+	// RateDate When provisional, the oldest rate date a provisional amount uses.
+	RateDate *openapi_types.Date `json:"rateDate,omitempty"`
+}
+
 // Kind defines model for Kind.
 type Kind string
 
@@ -231,6 +288,13 @@ type LatestUse struct {
 
 	// Currency ISO 4217 code.
 	Currency string `json:"currency"`
+}
+
+// MonthTotals defines model for MonthTotals.
+type MonthTotals struct {
+	// Month The first day of the calendar month.
+	Month  openapi_types.Date `json:"month"`
+	Totals PeriodTotals       `json:"totals"`
 }
 
 // NewCategory defines model for NewCategory.
@@ -256,6 +320,21 @@ type NewEntry struct {
 
 	// VendorName Who the expense was paid to or the income came from. Absent or blank means no vendor.
 	VendorName *string `json:"vendorName,omitempty"`
+}
+
+// PeriodTotals defines model for PeriodTotals.
+type PeriodTotals struct {
+	// Expenses A total in the display currency.
+	Expenses Figure `json:"expenses"`
+
+	// Income A total in the display currency.
+	Income Figure `json:"income"`
+
+	// Savings A total in the display currency.
+	Savings Figure `json:"savings"`
+
+	// SavingsRate Savings divided by income, so 0.246 is 24.6%, rounded to three decimals. Absent without income, or when `savings` has no amount. It is provisional when `savings` is.
+	SavingsRate *float64 `json:"savingsRate,omitempty"`
 }
 
 // ProbeStatus defines model for ProbeStatus.
@@ -422,6 +501,19 @@ type CreateCategoryParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// GetDashboardParams defines parameters for GetDashboard.
+type GetDashboardParams struct {
+	// DisplayCurrency The ISO 4217 code to convert amounts into: a currency the rate
+	// provider supports, or the primary currency. Another answers 400.
+	DisplayCurrency *DisplayCurrency `form:"displayCurrency,omitempty" json:"displayCurrency,omitempty"`
+
+	// From The first entry date of the period.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To The last entry date of the period. Before `from`, the period is empty.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+}
+
 // ListEntriesParams defines parameters for ListEntries.
 type ListEntriesParams struct {
 	// DisplayCurrency The ISO 4217 code to convert amounts into: a currency the rate
@@ -571,6 +663,9 @@ type ServerInterface interface {
 	// ListCurrencies The currencies an entry can be in
 	// (GET /api/currencies)
 	ListCurrencies(w http.ResponseWriter, r *http.Request)
+	// GetDashboard Total a period by category and by month
+	// (GET /api/dashboard)
+	GetDashboard(w http.ResponseWriter, r *http.Request, params GetDashboardParams)
 	// ListEntries List entries
 	// (GET /api/entries)
 	ListEntries(w http.ResponseWriter, r *http.Request, params ListEntriesParams)
@@ -884,6 +979,65 @@ func (siw *ServerInterfaceWrapper) ListCurrencies(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCurrencies(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDashboardParams
+
+	// ------------- Optional query parameter "displayCurrency" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "displayCurrency", r.URL.Query(), &params.DisplayCurrency, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "displayCurrency"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "displayCurrency", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDashboard(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1711,6 +1865,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entries/{id}", wrapper.GetEntry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/entries/{id}", wrapper.UpdateEntry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/entries/{id}/restore", wrapper.RestoreEntry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/dashboard", wrapper.GetDashboard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadyz)
 
@@ -2440,6 +2595,60 @@ type ListCurrencies401ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListCurrencies401ApplicationProblemPlusJSONResponse) VisitListCurrenciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDashboardRequestObject struct {
+	Params GetDashboardParams
+}
+
+type GetDashboardResponseObject interface {
+	VisitGetDashboardResponse(w http.ResponseWriter) error
+}
+
+type GetDashboard200JSONResponse Dashboard
+
+func (response GetDashboard200JSONResponse) VisitGetDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDashboard400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetDashboard400ApplicationProblemPlusJSONResponse) VisitGetDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDashboard401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetDashboard401ApplicationProblemPlusJSONResponse) VisitGetDashboardResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
@@ -3794,6 +4003,9 @@ type StrictServerInterface interface {
 	// ListCurrencies The currencies an entry can be in
 	// (GET /api/currencies)
 	ListCurrencies(ctx context.Context, request ListCurrenciesRequestObject) (ListCurrenciesResponseObject, error)
+	// GetDashboard Total a period by category and by month
+	// (GET /api/dashboard)
+	GetDashboard(ctx context.Context, request GetDashboardRequestObject) (GetDashboardResponseObject, error)
 	// ListEntries List entries
 	// (GET /api/entries)
 	ListEntries(ctx context.Context, request ListEntriesRequestObject) (ListEntriesResponseObject, error)
@@ -4148,6 +4360,32 @@ func (sh *strictHandler) ListCurrencies(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListCurrenciesResponseObject); ok {
 		if err := validResponse.VisitListCurrenciesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDashboard operation middleware
+func (sh *strictHandler) GetDashboard(w http.ResponseWriter, r *http.Request, params GetDashboardParams) {
+	var request GetDashboardRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDashboard(ctx, request.(GetDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDashboardResponseObject); ok {
+		if err := validResponse.VisitGetDashboardResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

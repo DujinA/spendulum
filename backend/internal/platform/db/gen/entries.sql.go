@@ -272,7 +272,7 @@ func (q *Queries) Entry(ctx context.Context, arg EntryParams) (EntryRow, error) 
 }
 
 const entryDayTotals = `-- name: EntryDayTotals :many
-SELECT e.kind, e.currency, e.entry_date, count(*) AS entry_count, sum(e.amount)::bigint AS total
+SELECT e.kind, e.currency, e.entry_date, e.category_id, count(*) AS entry_count, sum(e.amount)::bigint AS total
 FROM entries e
 JOIN categories c ON c.user_id = e.user_id AND c.id = e.category_id
 LEFT JOIN vendors v ON v.user_id = e.user_id AND v.id = e.vendor_id
@@ -291,8 +291,8 @@ WHERE e.user_id = $1 AND e.deleted_at IS NULL
         OR (abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2)) >= $9::text::numeric
             AND abs(e.amount) / power(10::numeric, coalesce(cur.minor_units, 2))
                 < $9::text::numeric + power(10::numeric, -scale($9::text::numeric))))
-GROUP BY e.kind, e.currency, e.entry_date
-ORDER BY e.kind, e.currency, e.entry_date
+GROUP BY e.kind, e.currency, e.entry_date, e.category_id
+ORDER BY e.kind, e.currency, e.entry_date, e.category_id
 `
 
 type EntryDayTotalsParams struct {
@@ -311,6 +311,7 @@ type EntryDayTotalsRow struct {
 	Kind       string
 	Currency   string
 	EntryDate  time.Time
+	CategoryID uuid.UUID
 	EntryCount int64
 	Total      int64
 }
@@ -338,6 +339,7 @@ func (q *Queries) EntryDayTotals(ctx context.Context, arg EntryDayTotalsParams) 
 			&i.Kind,
 			&i.Currency,
 			&i.EntryDate,
+			&i.CategoryID,
 			&i.EntryCount,
 			&i.Total,
 		); err != nil {
@@ -349,6 +351,17 @@ func (q *Queries) EntryDayTotals(ctx context.Context, arg EntryDayTotalsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const firstEntryDate = `-- name: FirstEntryDate :one
+SELECT entry_date FROM entries WHERE user_id = $1 AND deleted_at IS NULL ORDER BY entry_date LIMIT 1
+`
+
+func (q *Queries) FirstEntryDate(ctx context.Context, userID uuid.UUID) (time.Time, error) {
+	row := q.db.QueryRow(ctx, firstEntryDate, userID)
+	var entry_date time.Time
+	err := row.Scan(&entry_date)
+	return entry_date, err
 }
 
 const idempotencyKey = `-- name: IdempotencyKey :one

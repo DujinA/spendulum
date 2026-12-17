@@ -26,10 +26,20 @@ export async function categoryId(page: Page, kind: "expense" | "income", name: s
   return found?.id ?? "";
 }
 
-export async function recordExpense(page: Page, entry: { amount: number; vendorName: string; entryDate: string }) {
+interface FakeEntry {
+  amount: number;
+  vendorName: string;
+  entryDate: string;
+}
+
+export async function recordEntry(page: Page, kind: "expense" | "income", entry: FakeEntry) {
   const res = await page.request.post("/api/entries", {
     headers: { "Idempotency-Key": randomUUID() },
-    data: { kind: "expense", categoryId: await categoryId(page, "expense", "Other"), ...entry },
+    data: { kind, categoryId: await categoryId(page, kind, "Other"), ...entry },
   });
   expect(res.status()).toBe(201);
+}
+
+export async function recordExpense(page: Page, entry: FakeEntry) {
+  await recordEntry(page, "expense", entry);
 }

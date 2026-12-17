@@ -501,6 +501,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Total a period by category and by month
+         * @description Income, expenses and savings over a period, for the whole period, per
+         *     category and per calendar month. Refunds lower expenses in the month
+         *     of their own entry date. Deleted entries are left out.
+         *
+         *     Without `from` the period starts with the month of the user's first
+         *     entry, or with the current month if that comes first, and without `to`
+         *     it ends with the current month. "Today" and
+         *     the current month are decided in the user's time zone.
+         *
+         *     Figures are in `displayCurrency`, or in the primary currency when it
+         *     is absent. Each amount is converted at the rate of its own entry date
+         *     and added at full precision. Only the resulting figure is rounded, so
+         *     a total can differ slightly from the sum of the figures it covers.
+         */
+        get: operations["getDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -735,6 +767,84 @@ export interface components {
             entries: components["schemas"]["Entry"][];
             /** @description Absent on the last page. */
             nextCursor?: string;
+        };
+        /** @description A total in the display currency. */
+        Figure: {
+            /**
+             * Format: int64
+             * @description In minor units of the display currency, rounded half away from zero. Absent when one of its amounts has no rate yet.
+             */
+            amount?: number;
+            /** @description At least one amount uses an earlier day's rate because its entry date's rate is not published yet. */
+            provisional: boolean;
+            /**
+             * Format: date
+             * @description When provisional, the oldest rate date a provisional amount uses.
+             */
+            rateDate?: string;
+        };
+        PeriodTotals: {
+            income: components["schemas"]["Figure"];
+            expenses: components["schemas"]["Figure"];
+            savings: components["schemas"]["Figure"];
+            /**
+             * Format: double
+             * @description Savings divided by income, so 0.246 is 24.6%, rounded to three decimals. Absent without income, or when `savings` has no amount. It is provisional when `savings` is.
+             */
+            savingsRate?: number;
+        };
+        MonthTotals: {
+            /**
+             * Format: date
+             * @description The first day of the calendar month.
+             */
+            month: string;
+            totals: components["schemas"]["PeriodTotals"];
+        };
+        CategoryTotals: {
+            /** Format: uuid */
+            categoryId: string;
+            kind: components["schemas"]["Kind"];
+            name: string;
+            archived: boolean;
+            total: components["schemas"]["Figure"];
+            /**
+             * @description The monthly average: the total of the completed months that lie
+             *     wholly in the period, divided by their number. Months before the
+             *     user's first entry are not counted. A later month without entries
+             *     in this category counts as zero. Absent when no month counts.
+             */
+            average?: components["schemas"]["Figure"];
+            /**
+             * @description The total of the current month. Present when the period includes
+             *     the current month from its first day through today.
+             */
+            soFar?: components["schemas"]["Figure"];
+        };
+        Dashboard: {
+            /**
+             * Format: date
+             * @description The first day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description The last day of the period.
+             */
+            to: string;
+            /** @description The ISO 4217 code of the currency every figure is in. */
+            currency: string;
+            /** @description The number of entries in the period. */
+            entryCount: number;
+            totals: components["schemas"]["PeriodTotals"];
+            /** @description Expense categories first, then income, each in manual order. An archived category is listed only when it has an entry in the period. */
+            categories: components["schemas"]["CategoryTotals"][];
+            /**
+             * @description The calendar months of the period, oldest first, each with its
+             *     entries in the period. Months after the current one are listed
+             *     only up to the period's last entry.
+             */
+            months: components["schemas"]["MonthTotals"][];
         };
         Vendor: {
             /** Format: uuid */
@@ -1656,6 +1766,38 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    getDashboard: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The ISO 4217 code to convert amounts into: a currency the rate
+                 *     provider supports, or the primary currency. Another answers 400.
+                 */
+                displayCurrency?: components["parameters"]["DisplayCurrency"];
+                /** @description The first entry date of the period. */
+                from?: string;
+                /** @description The last entry date of the period. Before `from`, the period is empty. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The period's figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     getHealthz: {

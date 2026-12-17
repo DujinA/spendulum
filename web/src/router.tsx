@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 
 import { allCategoriesQuery } from "@/api/categories";
 import { ApiError, type ApiClient } from "@/api/client";
+import { dashboardQuery } from "@/api/dashboard";
 import {
   categoriesQuery,
   currenciesQuery,
@@ -24,16 +25,17 @@ import {
 import { sessionQuery } from "@/api/session";
 import { allVendorsQuery } from "@/api/vendors";
 import { AppShell } from "@/components/app-shell";
+import { dashboardRange, validateDashboardSearch, type DashboardSearch } from "@/lib/dashboard-search";
 import { todayIn } from "@/lib/dates";
 import { displayCurrencyOf } from "@/lib/display-currency";
 import { entryFilter, isFiltered, validateEntriesSearch, type EntriesSearch } from "@/lib/entry-search";
 import { CategoriesScreen } from "@/routes/categories";
+import { DashboardScreen } from "@/routes/dashboard";
 import { EditEntryScreen } from "@/routes/edit-entry";
 import { EntriesScreen } from "@/routes/entries";
 import { LoginScreen } from "@/routes/login";
 import { MoreScreen } from "@/routes/more";
 import { NewEntryScreen } from "@/routes/new-entry";
-import { Placeholder } from "@/routes/placeholder";
 import { SettingsScreen } from "@/routes/settings";
 import { VendorsScreen } from "@/routes/vendors";
 
@@ -74,6 +76,30 @@ const appRoute = createRoute({
       }
       throw error;
     }
+  },
+});
+
+const dashboardRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/",
+  validateSearch: validateDashboardSearch,
+  loaderDeps: ({ search }) => search,
+  loader: async ({ context: { queryClient, api }, deps: search }) => {
+    const [settings, currencies] = await Promise.all([
+      queryClient.query(settingsQuery(api)),
+      queryClient.query(currenciesQuery(api)),
+    ]);
+    prefetchRecentCurrencies(queryClient, api);
+    await queryClient.query(
+      dashboardQuery(api, {
+        ...dashboardRange(search, todayIn(settings.timeZone)),
+        displayCurrency: displayCurrencyOf(settings.primaryCurrency, currencies),
+      }),
+    );
+  },
+  component: function Dashboard(): ReactNode {
+    const search: DashboardSearch = dashboardRoute.useSearch();
+    return <DashboardScreen search={search} />;
   },
 });
 
@@ -220,7 +246,7 @@ const settingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
-    createRoute({ getParentRoute: () => appRoute, path: "/", component: () => <Placeholder title="Dashboard" /> }),
+    dashboardRoute,
     entriesRoute,
     editEntryRoute,
     newEntryRoute,

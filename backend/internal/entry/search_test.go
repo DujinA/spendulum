@@ -218,6 +218,29 @@ func TestDayTotalsCountAndSumTheMatchingEntriesPerKindCurrencyAndEntryDate(t *te
 	}
 }
 
+func TestDayTotalsKeepTwoCategoriesOfOneDateApart(t *testing.T) {
+	f := newFixture(t)
+	user := dbtest.NewUser(t, f.d.Queries())
+	groceries, rent := f.category(t, user, category.Expense, "Groceries"), f.category(t, user, category.Expense, "Rent")
+	f.add(t, user, entry.Entry{CategoryID: groceries, Amount: 100})
+	f.add(t, user, entry.Entry{CategoryID: rent, Amount: 30})
+	f.add(t, user, entry.Entry{CategoryID: rent, Amount: 4})
+
+	got, err := f.repo.DayTotals(t.Context(), user, entry.Filter{})
+	if err != nil {
+		t.Fatalf("DayTotals: %v", err)
+	}
+
+	amounts := map[uuid.UUID]int64{}
+	for _, d := range got {
+		amounts[d.CategoryID] = d.Amount
+	}
+
+	if len(got) != 2 || amounts[groceries] != 100 || amounts[rent] != 34 {
+		t.Errorf("DayTotals = %+v, want 100 in Groceries and 34 in Rent", got)
+	}
+}
+
 func sameDayTotal(a, b entry.DayTotal) bool {
 	return a.Kind == b.Kind && a.Currency == b.Currency && a.EntryDate.Equal(b.EntryDate) && a.Count == b.Count && a.Amount == b.Amount
 }

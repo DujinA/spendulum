@@ -177,6 +177,33 @@ func TestEarliestEntryDateIsTheEarliestOfAnyUser(t *testing.T) {
 	}
 }
 
+func TestTheFirstEntryDateIsTheUsersOwnWithoutDeletedEntries(t *testing.T) {
+	f := newFixture(t)
+	a, b := dbtest.NewUser(t, f.d.Queries()), dbtest.NewUser(t, f.d.Queries())
+	aCat, bCat := f.category(t, a, category.Expense, "Groceries"), f.category(t, b, category.Expense, "Groceries")
+	f.entry(t, a, aCat, "2026-03-05", time.Now())
+	f.entry(t, a, aCat, "2026-02-10", time.Now())
+	deleted := f.entry(t, a, aCat, "2026-01-20", time.Now())
+
+	if err := f.repo.Delete(t.Context(), a, deleted.ID, time.Now()); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	if got, ok, err := f.repo.FirstEntryDate(t.Context(), a); !ok || err != nil || !got.Equal(day(t, "2026-02-10")) {
+		t.Errorf("A's FirstEntryDate = %s, %v, %v; want 2026-02-10", got, ok, err)
+	}
+
+	if _, ok, err := f.repo.FirstEntryDate(t.Context(), b); ok || err != nil {
+		t.Errorf("B's FirstEntryDate = %v, %v; want none", ok, err)
+	}
+
+	f.entry(t, b, bCat, "2026-04-01", time.Now())
+
+	if got, _, _ := f.repo.FirstEntryDate(t.Context(), b); !got.Equal(day(t, "2026-04-01")) {
+		t.Errorf("B's FirstEntryDate = %s, want B's own 2026-04-01", got)
+	}
+}
+
 func TestAnEntryNeedsACategoryOfTheSameUserAndKind(t *testing.T) {
 	f := newFixture(t)
 	a, b := dbtest.NewUser(t, f.d.Queries()), dbtest.NewUser(t, f.d.Queries())

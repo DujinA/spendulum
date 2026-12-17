@@ -31,6 +31,19 @@ export function formatMoney(amount: number, currency: Currency) {
   return `${amount < 0 ? "−" : ""}${groupThousands(whole)}${decimals} ${currencyLabel(currency.code)}`;
 }
 
+const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumSignificantDigits: 3 });
+
+// For a chart axis: 12500000 in RSD is "125K".
+export function formatCompact(amount: number, currency: Currency) {
+  return `${amount < 0 ? "−" : ""}${compact.format(toTyped(amount, currency) as `${number}`)}`;
+}
+
+const percent = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 1 });
+
+export function formatPercent(ratio: number) {
+  return percent.format(ratio).replace("-", "−");
+}
+
 export function isAmountKey(key: string) {
   return /^[0-9.,]$/.test(key) || key === "Backspace";
 }

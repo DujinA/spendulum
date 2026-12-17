@@ -251,6 +251,8 @@ export function fakeEntriesApi({
       (a, b) => b.entryDate.localeCompare(a.entryDate) || b.createdAt.localeCompare(a.createdAt),
     );
 
+  // The Dashboard is the start page, so any screen can lead to it.
+  fakeDashboardApi();
   server.use(
     http.get("*/api/settings", () => HttpResponse.json<Settings>(state.settings)),
     http.patch<never, SettingsChange>("*/api/settings", async ({ request }) => {
@@ -409,6 +411,52 @@ export function fakeEntriesApi({
     }),
   );
 
+  return state;
+}
+
+type Dashboard = components["schemas"]["Dashboard"];
+type Figure = components["schemas"]["Figure"];
+type PeriodTotals = components["schemas"]["PeriodTotals"];
+type CategoryTotals = components["schemas"]["CategoryTotals"];
+
+export function fakeFigure(amount: number, provisionalRateDate?: string): Figure {
+  return provisionalRateDate === undefined
+    ? { amount, provisional: false }
+    : { amount, provisional: true, rateDate: provisionalRateDate };
+}
+
+export function fakeTotals(income: number, expenses: number, savingsRate?: number): PeriodTotals {
+  return {
+    income: fakeFigure(income),
+    expenses: fakeFigure(expenses),
+    savings: fakeFigure(income - expenses),
+    ...(savingsRate !== undefined && { savingsRate }),
+  };
+}
+
+export function fakeCategoryTotals(category: Category, total: Figure, rest: Pick<CategoryTotals, "average" | "soFar"> = {}): CategoryTotals {
+  return { categoryId: category.id, kind: category.kind, name: category.name, archived: category.archived, total, ...rest };
+}
+
+// Answers the same figures for every period; the period's dates are those asked for, or March 2026 without any.
+export function fakeDashboardApi(dashboard: Partial<Dashboard> = {}) {
+  const state = { searches: [] as URLSearchParams[] };
+  server.use(
+    http.get("*/api/dashboard", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      state.searches.push(params);
+      return HttpResponse.json<Dashboard>({
+        from: params.get("from") ?? "2026-03-01",
+        to: params.get("to") ?? "2026-03-31",
+        currency: params.get("displayCurrency") ?? "RSD",
+        entryCount: 0,
+        totals: fakeTotals(0, 0),
+        categories: [],
+        months: [],
+        ...dashboard,
+      });
+    }),
+  );
   return state;
 }
 

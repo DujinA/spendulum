@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { ChevronDown, Ellipsis, Repeat2, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Ellipsis, Repeat2, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 
@@ -19,7 +19,7 @@ import {
   type EntrySummary,
   type Kind,
 } from "@/api/entries";
-import { CurrencySheet } from "@/components/currency-picker";
+import { ShowIn } from "@/components/currency-picker";
 import { EntryFilters } from "@/components/entry-filters";
 import { ProvisionalMarker } from "@/components/provisional-marker";
 import { Button } from "@/components/ui/button";
@@ -132,7 +132,6 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
   const remove = useDeleteEntry(filter);
   const [openRowId, setOpenRowId] = useState<string>();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [showInOpen, setShowInOpen] = useState(false);
   // Clear remounts the search box, so text still waiting to be sent is dropped too.
   const [clears, setClears] = useState(0);
   const actions: RowActions = {
@@ -163,17 +162,12 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
     <section className="flex flex-col gap-4 md:max-w-2xl">
       <header className="flex items-center gap-2">
         <h1 className="mr-auto text-2xl font-semibold tracking-tight">Entries</h1>
-        <Button
-          variant="outline"
-          className="h-11 px-3"
-          aria-busy={switching}
-          onClick={() => {
-            setShowInOpen(true);
-          }}
-        >
-          Show in {displayCurrency}
-          <ChevronDown className="size-4" aria-hidden />
-        </Button>
+        <ShowIn
+          primaryCurrency={settings.primaryCurrency}
+          displayCurrency={displayCurrency}
+          switching={switching}
+          onPick={switchTo}
+        />
         <Button
           variant="ghost"
           size="icon"
@@ -254,20 +248,6 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
           Could not load more. Try again
         </Button>
       )}
-
-      <CurrencySheet
-        title="Show in"
-        open={showInOpen}
-        primaryCurrency={settings.primaryCurrency}
-        selected={displayCurrency}
-        onPick={(code) => {
-          switchTo(code);
-          setShowInOpen(false);
-        }}
-        onClose={() => {
-          setShowInOpen(false);
-        }}
-      />
 
       <EntryFilters
         open={filtersOpen}
