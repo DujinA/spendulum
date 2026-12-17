@@ -8,6 +8,6 @@ resources:
 
 # CI replaces the tag with `kustomize edit set image` on every merge to master.
 images:
-- digest: sha256:7bf13eebf9c5f609a9e223b24db1e70252c1f8d30c1de0847170614ff86ab82a
+- digest: sha256:0b8e84690f4f6cb46070207aa15b591ba4d36810f7e9f6280f4411593a7100b4
   name: ghcr.io/dujina/spendulum
-  newTag: sha-babec7c53b49dad16ec1bbc0e475e3e7201f1658
+  newTag: sha-7dd95646ee73437358a88f01d1cdba2aa54f04d3
