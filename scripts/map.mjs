@@ -273,7 +273,7 @@ function client() {
         const from = cards.get(need);
         const on = picked === number || picked === need;
         if (on) near.add(number).add(need);
-        if (!on && (cards.has(picked) || direct.some((n) => n !== need && before(n).has(need)))) continue;
+        if (!on && (cards.has(picked) || direct.some((n) => before(n).has(need) && !before(need).has(n)))) continue;
         const a = from.getBoundingClientRect();
         const b = to.getBoundingClientRect();
         const rows = lines.indexOf(b.top) - lines.indexOf(a.top);
