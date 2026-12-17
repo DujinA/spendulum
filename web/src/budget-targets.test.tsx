@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 
 import {
   fakeCategoriesApi,
@@ -8,6 +9,7 @@ import {
   groceries,
   oldHobby,
   salary,
+  server,
   type FakeCategoriesOptions,
   type FakeEntriesOptions,
 } from "@/test/api";
@@ -163,6 +165,41 @@ describe("Budget target on the category edit screen", () => {
     await press("Cancel");
 
     expect(await screen.findByLabelText("Name")).toHaveValue("Groceries and drugstore");
+  });
+
+  it("leaves the next form open when an earlier change, cancelled while it was being saved, is done", async () => {
+    await openCategory("Groceries", { targets: groceriesTargets });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.put("*/api/categories/:id/budget-target/:startMonth", async () => {
+        await held;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await press("Change from month…");
+    await userEvent.type(await screen.findByLabelText("Amount a month"), "450");
+    await press("Save");
+    await press("Cancel");
+    await press("Change from month…");
+    await userEvent.type(await screen.findByLabelText("Amount a month"), "500");
+
+    const reloads = vi.fn();
+    server.use(
+      http.get("*/api/categories/:id/budget-target", () => {
+        reloads();
+        return HttpResponse.json([]);
+      }),
+    );
+    answer();
+    await waitFor(() => {
+      expect(reloads).toHaveBeenCalled();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.getByLabelText("Amount a month")).toHaveValue("500");
   });
 
   it("keeps the form open with the server's reason when a change is refused", async () => {

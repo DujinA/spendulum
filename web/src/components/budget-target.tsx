@@ -110,15 +110,13 @@ export function BudgetTargetForm({ category, edit, onDone }: { category: Categor
       if (edit === "end") await endBudgetTarget(api, category.id, startMonth);
       else if (amount !== undefined) await setBudgetTarget(api, category.id, startMonth, { amount, currency: currencyCode });
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: budgetTargetVersionsQuery(api, category.id).queryKey });
-      onDone();
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: budgetTargetVersionsQuery(api, category.id).queryKey }),
   });
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!save.isPending) save.mutate();
+    // Passed here, so a form that was cancelled meanwhile does not close the next one.
+    if (!save.isPending) save.mutate(undefined, { onSuccess: onDone });
   }
 
   if (pickingCurrency) {
@@ -189,6 +187,7 @@ export function BudgetTargetForm({ category, edit, onDone }: { category: Categor
             id={monthId}
             type="month"
             required
+            max="9999-12"
             pattern="\d{4}-(0[1-9]|1[0-2])"
             title="A month like 2026-03"
             className="h-11"
