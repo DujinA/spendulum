@@ -125,7 +125,7 @@ export function MonthCharts({ months, currency }: { months: MonthTotals[]; curre
               isAnimationActive={false}
             >
               <LabelList
-                dataKey={(month: MonthTotals) => (month.totals.savings.provisional ? "*" : "")}
+                dataKey={(month: MonthTotals) => (month.totals.savingsRate !== undefined && month.totals.savings.provisional ? "*" : "")}
                 position="top"
                 {...markStyle}
               />

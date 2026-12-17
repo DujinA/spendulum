@@ -345,6 +345,32 @@ describe("income vs expenses by month", () => {
     expect(tooltip).toHaveTextContent("Feb 2026IncomeNo rate yetExpensesNo rate yetSavings rate–");
   });
 
+  it("marks no savings rate where a month has none, also when its savings are provisional", async () => {
+    sizeCharts();
+    await openDashboard("/?period=year-to-date", {
+      entryCount: 9,
+      months: [
+        { month: "2026-01-01", totals: fakeTotals(14000000, 9800000, 0.3) },
+        {
+          month: "2026-02-01",
+          totals: { ...fakeTotals(0, 150000), expenses: fakeFigure(150000, "2026-02-27"), savings: fakeFigure(-150000, "2026-02-27") },
+        },
+        { month: "2026-03-01", totals: { ...fakeTotals(100000, 150000, -0.5), savings: fakeFigure(-50000, "2026-02-27") } },
+      ],
+    });
+
+    const rateChart = await waitFor(() => {
+      const found = document.querySelector(".recharts-line")?.closest(".recharts-wrapper");
+      if (!found) throw new Error("no line yet");
+      return found;
+    });
+    const marks = () => [...rateChart.querySelectorAll("text")].filter((text) => text.textContent === "*");
+    await waitFor(() => {
+      expect(marks()).toHaveLength(1);
+    });
+    expect(Number(marks()[0]?.getAttribute("y"))).toBeGreaterThan(0);
+  });
+
   it("labels its axis with amounts when the totals are tiny", async () => {
     sizeCharts();
     await openDashboard("/?period=year-to-date", { entryCount: 1, months: [{ month: "2026-01-01", totals: fakeTotals(0, 3) }] });
