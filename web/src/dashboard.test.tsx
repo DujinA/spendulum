@@ -319,6 +319,32 @@ describe("income vs expenses by month", () => {
     });
   });
 
+  it("says in the tooltip that a month has no rate yet when neither of its amounts has one", async () => {
+    sizeCharts();
+    const noRate = { provisional: false };
+    await openDashboard("/?period=year-to-date", {
+      entryCount: 9,
+      months: [
+        { month: "2026-01-01", totals: fakeTotals(14000000, 9800000, 0.3) },
+        { month: "2026-02-01", totals: { income: noRate, expenses: noRate, savings: noRate } },
+      ],
+    });
+    const chart = await waitFor(() => {
+      const wrapper = document.querySelector(".recharts-bar")?.closest(".recharts-wrapper");
+      if (!wrapper) throw new Error("no chart yet");
+      return wrapper;
+    });
+
+    fireEvent.mouseMove(chart, { clientX: 300, clientY: 60 });
+
+    const tooltip = await waitFor(() => {
+      const found = chart.querySelector(".recharts-tooltip-wrapper p")?.parentElement;
+      if (!found) throw new Error("no tooltip yet");
+      return found;
+    });
+    expect(tooltip).toHaveTextContent("Feb 2026IncomeNo rate yetExpensesNo rate yetSavings rate–");
+  });
+
   it("labels its axis with amounts when the totals are tiny", async () => {
     sizeCharts();
     await openDashboard("/?period=year-to-date", { entryCount: 1, months: [{ month: "2026-01-01", totals: fakeTotals(0, 3) }] });

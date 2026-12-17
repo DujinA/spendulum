@@ -74,6 +74,7 @@ export function MonthCharts({ months, currency }: { months: MonthTotals[]; curre
             <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeOpacity={0.5} />
             <Tooltip
               cursor={{ fill: "var(--muted)" }}
+              filterNull={false}
               isAnimationActive={false}
               content={({ active, payload }) => {
                 const month = payload[0]?.payload as MonthTotals | undefined;
