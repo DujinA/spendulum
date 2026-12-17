@@ -51,7 +51,7 @@ func TestSyncStoresTheNewestRatesAgainstEURAndConvertsAnyPairAsACrossRate(t *tes
 		t.Fatalf("Sync: %v", err)
 	}
 
-	got, err := f.svc.Convert(t.Context(), 1000, "USD", "RSD", day(t, "2026-01-05"))
+	got, err := f.inRSD(t, 1000, "USD", day(t, "2026-01-05"))
 	if err != nil {
 		t.Fatalf("Convert: %v", err)
 	}
@@ -164,7 +164,7 @@ func TestBackfillStartingOnAWeekendStoresTheRateBeforeIt(t *testing.T) {
 		t.Fatalf("Backfill: %v", err)
 	}
 
-	got, err := f.svc.Convert(t.Context(), 100, "EUR", "RSD", day(t, "2026-01-03"))
+	got, err := f.inRSD(t, 100, "EUR", day(t, "2026-01-03"))
 	if err != nil {
 		t.Fatalf("Convert on Saturday 2026-01-03: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestBackfillThroughTodayFillsTheDaysBeforeLaterStoredRates(t *testing.T) {
 	}
 
 	for d, perEUR := range own {
-		got, err := f.svc.Convert(t.Context(), 100, "EUR", "RSD", day(t, d))
+		got, err := f.inRSD(t, 100, "EUR", day(t, d))
 		if err != nil {
 			t.Fatalf("Convert on %s: %v", d, err)
 		}
@@ -256,7 +256,7 @@ func TestABackfillWhoseNewerChunkFailedFetchesItOnTheNextRun(t *testing.T) {
 	}
 
 	for _, d := range []string{"2025-10-14", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09"} {
-		got, err := f.svc.Convert(t.Context(), 100, "EUR", "RSD", day(t, d))
+		got, err := f.inRSD(t, 100, "EUR", day(t, d))
 		if err != nil {
 			t.Fatalf("Convert on %s: %v", d, err)
 		}
@@ -283,7 +283,7 @@ func TestConvertKeepsUsingStoredRatesWhileTheProviderFails(t *testing.T) {
 		t.Fatalf("Sync with the provider down = %v, want its error", err)
 	}
 
-	got, err := f.svc.Convert(t.Context(), 100, "EUR", "RSD", day(t, "2026-01-06"))
+	got, err := f.inRSD(t, 100, "EUR", day(t, "2026-01-06"))
 	if err != nil {
 		t.Fatalf("Convert: %v", err)
 	}

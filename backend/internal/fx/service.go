@@ -110,29 +110,6 @@ func (s *Service) BackfillFromEarliestEntry(ctx context.Context, today time.Time
 	return s.Backfill(ctx, from, today)
 }
 
-func (s *Service) Convert(ctx context.Context, amount int64, from, to string, on time.Time) (Conversion, error) {
-	if from == to {
-		return NewRateBook(nil, nil, time.Time{}).Convert(amount, from, to, on)
-	}
-
-	currencies, err := s.d.Repo.Currencies(ctx)
-	if err != nil {
-		return Conversion{}, fmt.Errorf("fx: currencies: %w", err)
-	}
-
-	rates, err := s.d.Repo.LatestRates(ctx, []string{from, to}, civil(on))
-	if err != nil {
-		return Conversion{}, fmt.Errorf("fx: latest rates: %w", err)
-	}
-
-	last, _, err := s.d.Repo.LastRateDate(ctx)
-	if err != nil {
-		return Conversion{}, fmt.Errorf("fx: last rate date: %w", err)
-	}
-
-	return NewRateBook(currencies, rates, last).Convert(amount, from, to, on)
-}
-
 func (s *Service) Book(ctx context.Context, currencies []string, from, to time.Time) (*RateBook, error) {
 	from, to = civil(from), civil(to)
 
