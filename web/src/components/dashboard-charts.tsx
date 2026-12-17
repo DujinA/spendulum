@@ -149,12 +149,12 @@ function LegendItem({ className, children }: { className: string; children: Reac
 function MonthTooltip({ month: { month, totals }, currency }: { month: MonthTotals; currency: Currency }) {
   const amount = (figure: Figure) => (figure.amount === undefined ? "No rate yet" : formatMoney(figure.amount, currency));
   const rows = [
-    { label: "Income", value: amount(totals.income), figure: totals.income, line: "bg-chart-income" },
-    { label: "Expenses", value: amount(totals.expenses), figure: totals.expenses, line: "bg-chart-expense" },
+    { label: "Income", value: amount(totals.income), provisional: totals.income.provisional, line: "bg-chart-income" },
+    { label: "Expenses", value: amount(totals.expenses), provisional: totals.expenses.provisional, line: "bg-chart-expense" },
     {
       label: "Savings rate",
       value: totals.savingsRate === undefined ? "–" : formatPercent(totals.savingsRate),
-      figure: totals.savings,
+      provisional: totals.savingsRate !== undefined && totals.savings.provisional,
       line: "bg-primary",
     },
   ];
@@ -162,13 +162,13 @@ function MonthTooltip({ month: { month, totals }, currency }: { month: MonthTota
   return (
     <div className="bg-popover text-popover-foreground rounded-md border px-3 py-2 text-xs shadow-md">
       <p className="text-muted-foreground pb-1">{shortMonth(month)}</p>
-      {rows.map(({ label, value, figure, line }) => (
+      {rows.map(({ label, value, provisional, line }) => (
         <p key={label} className="flex items-center gap-2">
           <span aria-hidden className={`h-0.5 w-3 ${line}`} />
           <span className="text-muted-foreground mr-auto">{label}</span>
           <span className="font-semibold tabular-nums">
             {value}
-            {figure.provisional && "*"}
+            {provisional && "*"}
           </span>
         </p>
       ))}

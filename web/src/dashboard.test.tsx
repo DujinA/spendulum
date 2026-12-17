@@ -369,6 +369,13 @@ describe("income vs expenses by month", () => {
       expect(marks()).toHaveLength(1);
     });
     expect(Number(marks()[0]?.getAttribute("y"))).toBeGreaterThan(0);
+
+    const bars = document.querySelector(".recharts-bar")?.closest(".recharts-wrapper");
+    if (!bars) throw new Error("no bars");
+    fireEvent.mouseMove(bars, { clientX: 200, clientY: 60 });
+    await waitFor(() => {
+      expect(bars.querySelector(".recharts-tooltip-wrapper")).toHaveTextContent(/^Feb 2026.*Savings rate–\* uses rate from/);
+    });
   });
 
   it("labels its axis with amounts when the totals are tiny", async () => {
