@@ -112,12 +112,19 @@ export function entrySummaryQuery(api: ApiClient, filter: EntryFilter) {
   });
 }
 
-export async function exportEntries(api: ApiClient, filter: EntryFilter) {
-  const { data, error, response } = await api.GET("/api/entries/export", { params: { query: filter }, parseAs: "blob" });
-  if (!data) throw apiError(response, error);
-  // The server names the file, because it decides "today" in the user's time zone.
-  const name = /filename="(.+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
-  return new File([data], name ?? "spendulum-entries.csv", { type: "text/csv" });
+// A query, so that clearing the cache when the session ends stops the export.
+export function exportQuery(api: ApiClient, filter: EntryFilter) {
+  return queryOptions({
+    queryKey: ["entryExport", filter],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/entries/export", { params: { query: filter }, parseAs: "blob", signal });
+      if (!data) throw apiError(response, error);
+      // The server names the file, because it decides "today" in the user's time zone.
+      const name = /filename="(.+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
+      return new File([data], name ?? "spendulum-entries.csv", { type: "text/csv" });
+    },
+    gcTime: 0,
+  });
 }
 
 export async function createEntry(api: ApiClient, idempotencyKey: string, body: NewEntry) {

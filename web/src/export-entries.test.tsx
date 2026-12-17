@@ -39,12 +39,13 @@ function setup(path: string) {
     ],
     perEUR: { EUR: 1, RSD: 117, USD: 1.25 },
   });
-  const exports = { searches: [] as URLSearchParams[], fail: false };
+  const exports = { searches: [] as URLSearchParams[], fail: false, held: undefined as Promise<void> | undefined };
   server.use(
-    http.get("*/api/entries/export", ({ request }) => {
+    http.get("*/api/entries/export", async ({ request }) => {
       if (!session.loggedIn) return HttpResponse.json({ title: "Unauthorized", status: 401 }, { status: 401 });
       if (exports.fail) return HttpResponse.json({ title: "Service Unavailable", status: 503 }, { status: 503 });
       exports.searches.push(new URL(request.url).searchParams);
+      await exports.held;
       return new HttpResponse(csv, {
         headers: {
           "Content-Type": "text/csv",
@@ -59,6 +60,12 @@ function setup(path: string) {
 
 async function tapExport() {
   await userEvent.click(await within(await screen.findByRole("main")).findByRole("button", { name: /^Export/ }));
+}
+
+async function logInAgain() {
+  await userEvent.type(await screen.findByLabelText("Email"), testEmail);
+  await userEvent.type(screen.getByLabelText("Password"), testPassword);
+  await userEvent.click(screen.getByRole("button", { name: "Log in" }));
 }
 
 // What an iPhone adds to a web app opened from the home screen.
@@ -150,6 +157,31 @@ describe("exporting entries as CSV", () => {
     expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
     expect(downloads).toEqual([]);
   });
+
+  it("stops a running export when the user logs out, so the next user never gets its file", async () => {
+    const { app, exports } = setup("/more");
+    let release: () => void = () => undefined;
+    exports.held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await tapExport();
+    await waitFor(() => {
+      expect(exports.searches).toHaveLength(1);
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+    await logInAgain();
+    release();
+    await app.router.navigate({ to: "/more" });
+    await tapExport();
+
+    await waitFor(() => {
+      expect(exports.searches).toHaveLength(2);
+      expect(downloads).not.toEqual([]);
+    });
+    expect(downloads).toHaveLength(1);
+    expect(screen.queryByText(/Could not export/)).not.toBeInTheDocument();
+  });
 });
 
 describe("exporting from the web app on iPhone's home screen", () => {
@@ -195,9 +227,7 @@ describe("exporting from the web app on iPhone's home screen", () => {
 
     session.loggedIn = false;
     await app.api.GET("/api/entries/export");
-    await userEvent.type(await screen.findByLabelText("Email"), testEmail);
-    await userEvent.type(screen.getByLabelText("Password"), testPassword);
-    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await logInAgain();
 
     expect(await screen.findByRole("heading", { level: 1, name: "Entries" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();

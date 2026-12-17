@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { CancelledError, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { useApi } from "@/api/context";
-import { currenciesQuery, exportEntries, settingsQuery, type EntryFilter } from "@/api/entries";
+import { currenciesQuery, exportQuery, settingsQuery, type EntryFilter } from "@/api/entries";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -20,14 +20,17 @@ import { saveFile } from "@/lib/save-file";
 
 function useExport(filter: () => EntryFilter | Promise<EntryFilter>) {
   const api = useApi();
+  const queryClient = useQueryClient();
   // Held here, not in a toast, so the file is gone once the user logs out.
   const [unsaved, setUnsaved] = useState<File>();
   const { mutate, isPending } = useMutation({
     mutationFn: async (ready: File | undefined) => {
-      const file = ready ?? (await exportEntries(api, await filter()));
+      const file = ready ?? (await queryClient.query(exportQuery(api, await filter())));
       setUnsaved((await saveFile(file)) ? undefined : file);
     },
-    onError: () => toast.error("Could not export. Check your connection and try again."),
+    onError: (error) => {
+      if (!(error instanceof CancelledError)) toast.error("Could not export. Check your connection and try again.");
+    },
   });
   return {
     isPending,
