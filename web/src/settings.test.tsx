@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 
-import { fakeEntriesApi, fakeEntry, fakeSessionApi, groceries, type FakeEntriesOptions } from "@/test/api";
+import { fakeEntriesApi, fakeEntry, fakeSessionApi, groceries, server, type FakeEntriesOptions } from "@/test/api";
 import { renderApp } from "@/test/render";
 
 // 00:30 on 1 March in Belgrade, 18:30 on 28 February in New York, 08:30 on 1 March on the device.
@@ -18,9 +19,9 @@ afterEach(() => {
 async function openSettings(options: FakeEntriesOptions = {}) {
   fakeSessionApi({ loggedIn: true });
   const fake = fakeEntriesApi(options);
-  const { router } = renderApp("/more/settings");
+  const { router, queryClient } = renderApp("/more/settings");
   await screen.findByRole("heading", { level: 1, name: "Settings" });
-  return { fake, router };
+  return { fake, router, queryClient };
 }
 
 function setting(name: string) {
@@ -129,6 +130,32 @@ describe("settings screen", () => {
     });
     expect(setting("Primary currency")).toHaveTextContent("EUR");
     expect(fake.settingsChanges).toEqual([{ primaryCurrency: "EUR" }]);
+  });
+
+  it("keeps a saved change when an older answer with the old settings comes in late", async () => {
+    const { queryClient } = await openSettings();
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let late = 0;
+    server.use(
+      http.get("*/api/settings", async () => {
+        await held;
+        late++;
+        return HttpResponse.json({ primaryCurrency: "RSD", timeZone: "Europe/Belgrade" });
+      }),
+    );
+    const refetch = queryClient.refetchQueries({ queryKey: ["settings"] });
+
+    await pick("Primary currency", "EUR");
+    answer();
+    await refetch;
+    await waitFor(() => {
+      expect(late).toBe(1);
+    });
+
+    expect(setting("Primary currency")).toHaveTextContent("EUR");
   });
 
   it("keeps the old value and says so when a change cannot be saved", async () => {

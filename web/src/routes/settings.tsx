@@ -19,8 +19,11 @@ export function SettingsScreen() {
 
   const change = useMutation({
     mutationFn: (body: SettingsChange) => updateSettings(api, body),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(settingsQuery(api).queryKey, saved);
+    onSuccess: async (saved) => {
+      const { queryKey } = settingsQuery(api);
+      // A refetch that began before the save would bring the old settings back.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, saved);
     },
     // The sheet covers the app until the answer, so no entry is started with the old settings.
     onSettled: close,
