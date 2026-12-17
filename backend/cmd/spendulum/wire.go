@@ -29,7 +29,7 @@ func newAuthService(d *db.DB) *auth.Service {
 		Hasher:  auth.NewHasher(),
 		Limiter: auth.NewLimiter(),
 		Defaults: []auth.AccountDefaults{
-			settings.NewService(settings.NewPostgres(q)),
+			settings.NewService(settings.Deps{Repo: settings.NewPostgres(q)}),
 			newCategoryService(d),
 		},
 	})
@@ -43,7 +43,8 @@ func newCategoryService(d *db.DB) *category.Service {
 
 func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 	q := d.Queries()
-	settingsSvc := settings.NewService(settings.NewPostgres(q))
+	fxSvc := fx.NewService(fx.Deps{Repo: fx.NewPostgres(q)})
+	settingsSvc := settings.NewService(settings.Deps{Repo: settings.NewPostgres(q), Currencies: fxSvc})
 
 	var entrySvc *entry.Service
 
@@ -53,7 +54,6 @@ func newAPIDeps(d *db.DB, cfg config.Config, logger *slog.Logger) httpapi.Deps {
 			return entrySvc.ReplaceVendor(ctx, userID, from, to)
 		},
 	})
-	fxSvc := fx.NewService(fx.Deps{Repo: fx.NewPostgres(q)})
 	entryRepo := entry.NewPostgres(q)
 	entrySvc = entry.NewService(entry.Deps{Repo: entryRepo, Keys: entryRepo, Vendors: vendorSvc, Tx: d, Settings: settingsSvc, Rates: fxSvc})
 

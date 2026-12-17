@@ -34,6 +34,7 @@ import { LoginScreen } from "@/routes/login";
 import { MoreScreen } from "@/routes/more";
 import { NewEntryScreen } from "@/routes/new-entry";
 import { Placeholder } from "@/routes/placeholder";
+import { SettingsScreen } from "@/routes/settings";
 import { VendorsScreen } from "@/routes/vendors";
 
 export interface RouterContext {
@@ -201,6 +202,16 @@ const vendorsRoute = createRoute({
   },
 });
 
+const settingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/more/settings",
+  component: SettingsScreen,
+  loader: async ({ context: { queryClient, api } }) => {
+    prefetchRecentCurrencies(queryClient, api);
+    await Promise.all([queryClient.query(settingsQuery(api)), queryClient.query(currenciesQuery(api))]);
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
@@ -211,6 +222,7 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: "/more", component: MoreScreen }),
     categoriesRoute,
     vendorsRoute,
+    settingsRoute,
   ]),
 ]);
 
