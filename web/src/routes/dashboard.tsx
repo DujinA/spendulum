@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { CatchBoundary, useLocation, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useId, type ReactNode } from "react";
 
 import { useApi } from "@/api/context";
@@ -118,6 +118,15 @@ export function DashboardScreen({ search }: { search: DashboardSearch }) {
   );
 }
 
+// The figures stay on screen when the chart code fails to load.
+function Chart({ children, error }: { children: ReactNode; error?: ReactNode }) {
+  return (
+    <CatchBoundary getResetKey={() => "chart"} errorComponent={() => error}>
+      <Suspense>{children}</Suspense>
+    </CatchBoundary>
+  );
+}
+
 // A total with no rate yet goes last; equal totals keep their manual order.
 function largestFirst(categories: CategoryTotals[]) {
   return categories.toSorted((a, b) => (b.total.amount ?? -Infinity) - (a.total.amount ?? -Infinity) || 0);
@@ -228,9 +237,9 @@ function CategorySection({
         {bars && (
           // Without a third line the strip sits 0.75rem below the middle of its row.
           <div aria-hidden className={cn("pointer-events-none absolute inset-0", !detailed && "top-3 -bottom-3")}>
-            <Suspense>
+            <Chart>
               <CategoryBars totals={categories.map((c) => c.total.amount)} />
-            </Suspense>
+            </Chart>
           </div>
         )}
       </div>
@@ -246,9 +255,11 @@ function MonthSection({ months, currency }: { months: MonthTotals[]; currency: C
         Income vs expenses by month
       </h2>
       <div className="h-80">
-        <Suspense>
+        <Chart
+          error={<p className="text-muted-foreground text-sm">Could not load the chart. The table has the same figures.</p>}
+        >
           <MonthCharts months={months} currency={currency} />
-        </Suspense>
+        </Chart>
       </div>
       <details>
         <summary className="text-muted-foreground cursor-pointer py-3 text-sm">Show as a table</summary>

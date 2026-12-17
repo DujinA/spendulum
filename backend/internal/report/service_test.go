@@ -301,6 +301,8 @@ func TestMonthsCoverThePeriodWithTheEmptyOnesAndEndWithTheCurrentMonthOrTheLastE
 		"after the current month":          {"2026-02-01", "9999-12-31", "2026-02-10 100", []string{"2026-02 100", "2026-03 0"}},
 		"through a future entry":           {"2026-03-01", "9999-12-31", "2026-03-01 1, 2026-05-10 5", []string{"2026-03 1", "2026-04 0", "2026-05 5"}},
 		"no entry":                         {"", "", "", []string{"2026-03 0"}},
+		"an end before the start":          {"2026-03-20", "2026-03-10", "2026-03-01 1", nil},
+		"later in the current month":       {"2026-03-20", "2026-03-31", "2026-03-01 1", []string{"2026-03 0"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := fixture{entries: inGroceries(t, tc.entries)}
