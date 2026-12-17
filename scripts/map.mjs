@@ -255,16 +255,24 @@ function client() {
     const gaps = new Map();
     const reached = new Map();
     const shownNeeds = (number) => needs(number).filter((n) => shown(cards.get(n)));
-    const before = (number) => reached.get(number)
-      ?? reached.set(number, new Set(shownNeeds(number).flatMap((n) => [n, ...before(n)]))).get(number);
+    const before = (number) => {
+      if (!reached.has(number)) {
+        // Stored before it is filled, so issues that block each other end the walk.
+        const found = new Set();
+        reached.set(number, found);
+        for (const n of shownNeeds(number)) for (const m of [n, ...before(n)]) found.add(m);
+      }
+      return reached.get(number);
+    };
     let paths = "";
     for (const [number, to] of cards) {
       if (!shown(to)) continue;
-      for (const need of shownNeeds(number)) {
+      const direct = shownNeeds(number);
+      for (const need of direct) {
         const from = cards.get(need);
         const on = picked === number || picked === need;
         if (on) near.add(number).add(need);
-        if (!on && (cards.has(picked) || shownNeeds(number).some((n) => before(n).has(need)))) continue;
+        if (!on && (cards.has(picked) || direct.some((n) => before(n).has(need)))) continue;
         const a = from.getBoundingClientRect();
         const b = to.getBoundingClientRect();
         const rows = lines.indexOf(b.top) - lines.indexOf(a.top);
