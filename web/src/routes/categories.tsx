@@ -534,11 +534,10 @@ function EditCategory({ category, onDone }: { category: Category; onDone: () => 
         <Button type="submit" className="h-11" disabled={!name.trim() || pending}>
           Save
         </Button>
-        {!category.archived && (
-          <p className="text-muted-foreground text-sm">
-            Archiving also ends any budget target from this month on and removes later versions.
-          </p>
-        )}
+        <div className="text-muted-foreground flex flex-col gap-1 text-sm">
+          {!category.archived && <p>Archiving also ends any budget target from this month on and removes later versions.</p>}
+          <p>Deleting also removes the whole budget target history. This cannot be undone.</p>
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <Button
             type="button"

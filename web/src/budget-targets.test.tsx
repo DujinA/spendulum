@@ -133,22 +133,26 @@ describe("Budget target on the category edit screen", () => {
     expect(fake.targetChanges).toEqual([{ categoryId: groceries.id, startMonth: "2026-02" }]);
   });
 
-  it("says that archiving ends a target, also when the versions do not load, but not on an archived category", async () => {
+  it("says what archiving and deleting do to targets, also when the versions do not load", async () => {
     const note = "Archiving also ends any budget target from this month on and removes later versions.";
+    const deleteNote = "Deleting also removes the whole budget target history. This cannot be undone.";
     const { fake } = await openCategory("Groceries", { targets: { [oldHobby.id]: [{ startMonth: "2026-01" }] } });
     expect(await screen.findByText(note)).toBeVisible();
+    expect(screen.getByText(deleteNote)).toBeVisible();
     await press("Cancel");
 
     fake.failTargets = 1;
     await press("Eating out");
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the budget target.");
     expect(screen.getByText(note)).toBeVisible();
+    expect(screen.getByText(deleteNote)).toBeVisible();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     await press("Cancel");
 
     await press("Old hobby");
     expect(await history()).toEqual(["From January 2026 (current)No target"]);
     expect(screen.queryByText(note)).not.toBeInTheDocument();
+    expect(screen.getByText(deleteNote)).toBeVisible();
   });
 
   it("keeps a typed name when a target change is cancelled", async () => {
