@@ -1,6 +1,7 @@
 package entry
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -143,6 +144,27 @@ func (h Handler) GetEntrySummary(ctx context.Context, req gen.GetEntrySummaryReq
 	}
 
 	return out, nil
+}
+
+func (h Handler) ExportEntries(ctx context.Context, req gen.ExportEntriesRequestObject) (gen.ExportEntriesResponseObject, error) {
+	session, _ := auth.SessionFrom(ctx)
+
+	file, err := h.svc.Export(ctx, session.UserID, filterOf(gen.GetEntrySummaryParams(req.Params)), valueOf(req.Params.DisplayCurrency))
+	if rule, ok := errors.AsType[RuleError](err); ok {
+		return gen.ExportEntries400ApplicationProblemPlusJSONResponse{
+			BadRequestApplicationProblemPlusJSONResponse: gen.BadRequestApplicationProblemPlusJSONResponse(problem.New(http.StatusBadRequest, rule.Error())),
+		}, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return gen.ExportEntries200TextcsvResponse{
+		Body:          bytes.NewReader(file.Content),
+		ContentLength: int64(len(file.Content)),
+		Headers:       gen.ExportEntries200ResponseHeaders{ContentDisposition: `attachment; filename="` + file.Name + `"`},
+	}, nil
 }
 
 func (h Handler) ListRecentCurrencies(ctx context.Context, _ gen.ListRecentCurrenciesRequestObject) (gen.ListRecentCurrenciesResponseObject, error) {

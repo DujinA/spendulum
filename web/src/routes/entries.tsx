@@ -21,6 +21,7 @@ import {
 } from "@/api/entries";
 import { ShowIn } from "@/components/currency-picker";
 import { EntryFilters } from "@/components/entry-filters";
+import { ExportButton } from "@/components/export-entries";
 import { ProvisionalMarker } from "@/components/provisional-marker";
 import { Button } from "@/components/ui/button";
 import {
@@ -149,7 +150,7 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
   const update = (change: (latest: EntriesSearch) => EntriesSearch) => {
     void navigate({ to: "/entries", search: change, replace: true });
   };
-  // The route's search changes only once the list for it has loaded, so the Filters sheet reads the location to show a change at once.
+  // The route's search changes only once the list for it has loaded, so the Filters sheet and Export read the location to take a change at once.
   const pending = validateEntriesSearch(useLocation({ select: (location) => location.search as Record<string, unknown> }));
   const listed = entries.data.pages.flatMap((page) => page.entries);
   const days = byDay(listed);
@@ -180,6 +181,7 @@ export function EntriesScreen({ search }: { search: EntriesSearch }) {
         >
           <RotateCw className={cn("size-5", entries.isRefetching && "animate-spin")} aria-hidden />
         </Button>
+        <ExportButton filter={{ ...entryFilter(pending, today), displayCurrency }} />
       </header>
 
       <div className="flex gap-2">

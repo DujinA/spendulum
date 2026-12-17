@@ -71,6 +71,16 @@ func (b *RateBook) Supports(code string) bool {
 	return ok
 }
 
+// Decimal writes an amount in minor units as a decimal; a currency not synced yet has 2, as in the Entries query.
+func (b *RateBook) Decimal(amount int64, code string) string {
+	units := 2
+	if c, ok := b.currencies[code]; ok {
+		units = c.MinorUnits
+	}
+
+	return new(big.Rat).Quo(new(big.Rat).SetInt64(amount), pow10(units)).FloatString(units)
+}
+
 func (b *RateBook) Convert(amount int64, from, to string, on time.Time) (Conversion, error) {
 	if from == to {
 		return Conversion{Amount: new(big.Rat).SetInt64(amount), Currency: to}, nil

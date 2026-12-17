@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -259,28 +260,70 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter, display 
 		return page, nil
 	}
 
-	currencies, dates := []string{display}, []time.Time{}
-	for _, e := range page.Entries {
-		currencies, dates = append(currencies, e.Currency), append(dates, e.EntryDate)
-	}
-
-	book, err := s.book(ctx, userID, display, currencies, dates)
-	if err != nil {
+	if _, err := s.convert(ctx, userID, page.Entries, display); err != nil {
 		return Page{}, err
 	}
 
-	for i, e := range page.Entries {
+	return page, nil
+}
+
+// convert sets the converted amount of each entry that has a rate, and answers the rates it used.
+func (s *Service) convert(ctx context.Context, userID uuid.UUID, entries []Entry, display string) (*fx.RateBook, error) {
+	currencies, dates := make([]string, len(entries), len(entries)+1), make([]time.Time, len(entries))
+	for i, e := range entries {
+		currencies[i], dates[i] = e.Currency, e.EntryDate
+	}
+
+	book, err := s.book(ctx, userID, display, append(currencies, display), dates)
+	if err != nil {
+		return nil, err
+	}
+
+	for i, e := range entries {
 		c, ok, err := converted(book, e, display)
 		if err != nil {
-			return Page{}, err
+			return nil, err
 		}
 
 		if ok {
-			page.Entries[i].Converted = &c
+			entries[i].Converted = &c
 		}
 	}
 
-	return page, nil
+	return book, nil
+}
+
+// Export converts into the primary currency when the display currency is empty.
+func (s *Service) Export(ctx context.Context, userID uuid.UUID, f Filter, display string) (File, error) {
+	if err := f.check(); err != nil {
+		return File{}, err
+	}
+
+	st, err := s.d.Settings.Get(ctx, userID)
+	if err != nil {
+		return File{}, fmt.Errorf("entry: read settings: %w", err)
+	}
+
+	zone, err := time.LoadLocation(st.TimeZone)
+	if err != nil {
+		return File{}, fmt.Errorf("entry: time zone: %w", err)
+	}
+
+	// One statement, not page by page, so an edit meanwhile never skips or repeats an entry.
+	entries, err := s.d.Repo.List(ctx, userID, f, nil, math.MaxInt32)
+	if err != nil {
+		return File{}, fmt.Errorf("entry: export: %w", err)
+	}
+
+	book, err := s.convert(ctx, userID, entries, cmp.Or(display, st.PrimaryCurrency))
+	if err != nil {
+		return File{}, err
+	}
+
+	return File{
+		Name:    "spendulum-entries-" + s.d.Now().In(zone).Format(time.DateOnly) + ".csv",
+		Content: toCSV(entries, book),
+	}, nil
 }
 
 func (s *Service) Summarize(ctx context.Context, userID uuid.UUID, f Filter, display string) (Summary, error) {

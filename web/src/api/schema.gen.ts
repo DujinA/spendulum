@@ -414,6 +414,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/entries/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export entries as CSV
+         * @description Every entry `listEntries` lists for the same search and filters, in the
+         *     same order, in one CSV file. Deleted entries are left out.
+         *
+         *     The first record holds the column names:
+         *
+         *     - `kind`: `expense` or `income`.
+         *     - `entry_date`: the entry date, as `YYYY-MM-DD`.
+         *     - `amount`: the amount as typed, as a decimal with a dot and no
+         *       grouping, for example `1780.80`. A refund is negative, for example
+         *       `-12.50`.
+         *     - `currency`: the ISO 4217 code `amount` is in.
+         *     - `vendor`: the vendor name. Empty when the entry has no vendor.
+         *     - `category`: the category name.
+         *     - `note`: the note. Empty when the entry has none.
+         *     - `converted_amount`: the amount in the display currency, at the rate
+         *       of the entry date. An amount already in that currency is repeated.
+         *     - `converted_currency`: the ISO 4217 code `converted_amount` is in.
+         *     - `provisional`: `true` when an earlier day's rate is used because the
+         *       entry date's rate is not published yet, otherwise `false`.
+         *
+         *     Without `displayCurrency`, amounts are converted into the primary
+         *     currency. The last three columns are empty while the entry date has no
+         *     rate yet.
+         *
+         *     Text is exported exactly as stored, so a spreadsheet can read a vendor,
+         *     category or note that starts with `=` as a formula.
+         */
+        get: operations["exportEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/entries/currencies": {
         parameters: {
             query?: never;
@@ -1635,6 +1680,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntrySummary"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    exportEntries: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The ISO 4217 code to convert amounts into: a currency the rate
+                 *     provider supports, or the primary currency. Another answers 400.
+                 */
+                displayCurrency?: components["parameters"]["DisplayCurrency"];
+                /**
+                 * @description Matches an entry whose vendor name, category name or note contains
+                 *     the text, ignoring case and diacritics: "kafic" finds "Kafići". A text
+                 *     that is a number, with an optional "." before the decimals and commas
+                 *     grouping thousands, also matches the amount as typed, ignoring its
+                 *     sign, to the digits given: "1780" finds 1,780.00 to 1,780.99, and
+                 *     "1,780.8" finds 1,780.80 to 1,780.89.
+                 */
+                q?: components["parameters"]["EntrySearch"];
+                /** @description Only entries of this kind. */
+                kind?: components["parameters"]["EntryKind"];
+                /** @description Only entries in one of these categories; repeat the parameter for each. */
+                categoryId?: components["parameters"]["EntryCategories"];
+                /** @description Only entries with this vendor. */
+                vendorId?: components["parameters"]["EntryVendor"];
+                /** @description Only entries on this entry date or later. */
+                from?: components["parameters"]["EntryFrom"];
+                /** @description Only entries on this entry date or earlier. */
+                to?: components["parameters"]["EntryTo"];
+                /** @description Only refunds, the expenses with a negative amount. */
+                refunds?: components["parameters"]["EntryRefunds"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as RFC 4180 CSV in UTF-8 without a byte order mark. */
+            200: {
+                headers: {
+                    /** @description Names the file `spendulum-entries-YYYY-MM-DD.csv`, with today's date in the user's time zone. */
+                    "Content-Disposition": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             400: components["responses"]["BadRequest"];

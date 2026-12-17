@@ -3,7 +3,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, LogOut, Settings, Shapes, Store } from "lucide-react";
 
 import { useApi } from "@/api/context";
+import { entryExportQueryKey } from "@/api/entries";
 import { logOut, sessionQuery } from "@/api/session";
+import { ExportAllRow } from "@/components/export-entries";
 import { Button } from "@/components/ui/button";
 
 export function MoreScreen() {
@@ -14,6 +16,8 @@ export function MoreScreen() {
 
   const logout = useMutation({
     mutationFn: () => logOut(api),
+    // At the tap, as the server's answer can take longer than the export.
+    onMutate: () => queryClient.cancelQueries({ queryKey: entryExportQueryKey }),
     onSuccess: async () => {
       queryClient.clear();
       await navigate({ to: "/login", replace: true });
@@ -37,6 +41,9 @@ export function MoreScreen() {
             Vendors
             <ChevronRight className="text-muted-foreground ml-auto size-5" aria-hidden />
           </Link>
+        </li>
+        <li>
+          <ExportAllRow />
         </li>
         <li>
           <Link to="/more/settings" className="flex h-12 items-center gap-3 border-b font-medium">

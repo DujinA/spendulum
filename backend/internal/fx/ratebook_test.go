@@ -238,3 +238,28 @@ func day(tb testing.TB, s string) time.Time {
 
 	return d
 }
+
+func TestDecimalWritesMinorUnitsWithADotTheSignAndNoGrouping(t *testing.T) {
+	book := fx.NewRateBook(testCurrencies(), nil, time.Time{})
+
+	for _, tc := range []struct {
+		amount int64
+		code   string
+		want   string
+	}{
+		{178080, "RSD", "1780.80"},
+		{-1250, "RSD", "-12.50"},
+		{-5, "RSD", "-0.05"},
+		{14500000000, "RSD", "145000000.00"},
+		{9007199254740991, "RSD", "90071992547409.91"},
+		{1600, "JPY", "1600"},
+		{-3, "JPY", "-3"},
+		{1234, "KWD", "1.234"},
+		{-7, "KWD", "-0.007"},
+		{4550, "XYZ", "45.50"}, // not synced yet
+	} {
+		if got := book.Decimal(tc.amount, tc.code); got != tc.want {
+			t.Errorf("Decimal(%d, %s) = %s, want %s", tc.amount, tc.code, got, tc.want)
+		}
+	}
+}

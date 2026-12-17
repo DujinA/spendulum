@@ -9,6 +9,7 @@ Read with ADR 0010 (backend packaged by feature) and ADR 0009 (user-scoped rows)
 - Interfaces are declared by the consumer that needs them. Unit tests use hand-written fakes.
 - `domain.go` and `service.go` never import `net/http`, pgx or the sqlc package. depguard fails the lint if they do.
 - One feature calls another only through its service, never through its adapters. Code review enforces this.
+- The CSV export of entries is part of `entry/`: it is the entry list in another format, with the same filters and conversion. `export/` is for a later account export.
 - `httpapi/` composes the feature handlers into the generated strict server (`httpapi/gen`). Add an operation to `api/openapi.yaml`, run `task gen`, then implement its method on a feature handler and embed that handler in `httpapi.server`.
 - `platform/` holds config, the database (`platform/db`), the sqlc code (`platform/db/gen`) and logging.
 - The CLI subcommands (`backend/cmd/spendulum/`) call the same services as the API. They never write SQL of their own.
