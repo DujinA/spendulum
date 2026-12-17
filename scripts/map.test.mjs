@@ -30,6 +30,14 @@ test("depth is the longest chain of open blockers", () => {
   assert.deepEqual([ready, waiting, last].map((i) => depth(i, [done, ready, waiting, last])), [0, 1, 2]);
 });
 
+test("issues that block each other still end up on the map", () => {
+  const one = issue(90);
+  const two = issue(91, { blockedBy: [one] });
+  one.blockedBy.nodes = [two];
+  assert.deepEqual([one, two].map((i) => depth(i, [one, two])), [1, 1]);
+  assert.match(page([one, two], "today"), /data-number="90"[^]*data-number="91"/);
+});
+
 test("finished issues run in the order they were closed, and within a day each comes after the ones it needed", () => {
   const closed = (number, closedAt, blockedBy = []) => issue(number, { state: "CLOSED", closedAt, blockedBy });
   const first = closed(80, "2026-03-01T12:00:00Z");

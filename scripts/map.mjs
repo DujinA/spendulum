@@ -33,10 +33,11 @@ export function status(issue) {
   return issue.blockedBy.nodes.some((b) => b.state === "OPEN") ? "waiting" : "ready";
 }
 
-export function depth(issue, issues, counts = (b) => b.state === "OPEN") {
-  return Math.max(0, ...issue.blockedBy.nodes.filter(counts).map((b) => {
+// The path stops issues that block each other from going round forever.
+export function depth(issue, issues, counts = (b) => b.state === "OPEN", path = [issue.number]) {
+  return Math.max(0, ...issue.blockedBy.nodes.filter((b) => counts(b) && !path.includes(b.number)).map((b) => {
     const blocker = issues.find((i) => i.number === b.number);
-    return 1 + (blocker ? depth(blocker, issues, counts) : 0);
+    return 1 + (blocker ? depth(blocker, issues, counts, [...path, b.number]) : 0);
   }));
 }
 
@@ -272,7 +273,7 @@ function client() {
         const from = cards.get(need);
         const on = picked === number || picked === need;
         if (on) near.add(number).add(need);
-        if (!on && (cards.has(picked) || direct.some((n) => before(n).has(need)))) continue;
+        if (!on && (cards.has(picked) || direct.some((n) => n !== need && before(n).has(need)))) continue;
         const a = from.getBoundingClientRect();
         const b = to.getBoundingClientRect();
         const rows = lines.indexOf(b.top) - lines.indexOf(a.top);
