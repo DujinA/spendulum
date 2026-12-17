@@ -235,15 +235,15 @@ function client() {
 
   const shown = (card) => card.closest("details").open;
   const needs = (number) => cards.get(number)?.dataset.needs.split(" ").filter((n) => cards.has(n)) ?? [];
-  const comesAfter = (number, earlier) => needs(number).some((n) => n === earlier || comesAfter(n, earlier));
 
-  // Long arrows that run side by side between two columns each get their own lane.
+  // Long arrows that run side by side between two columns each get their own lane, or share the least busy one.
   function lane(gaps, x, need, top, bottom) {
     const runs = gaps.get(x) ?? gaps.set(x, []).get(x);
-    const taken = runs.filter((r) => r.need !== need && r.top < bottom && top < r.bottom).map((r) => r.lane);
-    const free = runs.find((r) => r.need === need)?.lane ?? [0, 1, 2].find((n) => !taken.includes(n)) ?? runs.length % 3;
-    runs.push({ need, top, bottom, lane: free });
-    return x + [0, -5, 5][free];
+    const busy = (n) => runs.filter((r) => r.lane === n && r.need !== need && r.top < bottom && top < r.bottom).length;
+    const own = runs.find((r) => r.need === need)?.lane ?? -2;
+    const [calmest] = [own, -2, 2, -6, 6].sort((a, b) => busy(a) - busy(b));
+    runs.push({ need, top, bottom, lane: calmest });
+    return x + calmest;
   }
 
   function draw() {
@@ -253,27 +253,32 @@ function client() {
     const origin = map.getBoundingClientRect();
     const lines = [...new Set([...cards.values()].filter(shown).map((c) => c.getBoundingClientRect().top))].sort((a, b) => a - b);
     const gaps = new Map();
+    const reached = new Map();
+    const shownNeeds = (number) => needs(number).filter((n) => shown(cards.get(n)));
+    const before = (number) => reached.get(number)
+      ?? reached.set(number, new Set(shownNeeds(number).flatMap((n) => [n, ...before(n)]))).get(number);
     let paths = "";
     for (const [number, to] of cards) {
-      for (const need of needs(number)) {
+      if (!shown(to)) continue;
+      for (const need of shownNeeds(number)) {
         const from = cards.get(need);
-        if (!shown(from) || !shown(to)) continue;
         const on = picked === number || picked === need;
         if (on) near.add(number).add(need);
-        if (!on && (cards.has(picked) || needs(number).some((n) => comesAfter(n, need)))) continue;
+        if (!on && (cards.has(picked) || shownNeeds(number).some((n) => before(n).has(need)))) continue;
         const a = from.getBoundingClientRect();
         const b = to.getBoundingClientRect();
-        const below = b.top > a.bottom;
+        const rows = lines.indexOf(b.top) - lines.indexOf(a.top);
+        const way = Math.sign(rows);
         const x1 = a.left + a.width / 2 - origin.left;
         const x2 = b.left + b.width / 2 - origin.left;
-        const y1 = a.bottom - origin.top;
-        const y2 = (below ? b.top : b.bottom) - origin.top;
-        const bend = below ? Math.min(60, (y2 - y1) / 2) : 28;
-        const long = lines.indexOf(b.top) - lines.indexOf(a.top) > 1;
-        const gap = long && lane(gaps, Math.round((x1 < x2 ? b.left - 8 : b.right + 8) - origin.left), need, y1, y2);
+        const y1 = (way < 0 ? a.top : a.bottom) - origin.top;
+        const y2 = (way > 0 ? b.top : b.bottom) - origin.top;
+        const bend = Math.min(60, Math.abs(y2 - y1) / 2) * way;
+        const long = Math.abs(rows) > 1;
+        const gap = long && lane(gaps, Math.round((x1 < x2 ? b.left - 8 : b.right + 8) - origin.left), need, Math.min(y1, y2), Math.max(y1, y2));
         const route = long
-          ? `C${x1} ${y1 + 24} ${gap} ${y1 + 8} ${gap} ${y1 + 34}V${y2 - 34}C${gap} ${y2 - 12} ${x2} ${y2 - 26} ${x2} ${y2}`
-          : `C${x1} ${y1 + bend} ${x2} ${y2 + (below ? -bend : bend)} ${x2} ${y2}`;
+          ? `C${x1} ${y1 + 24 * way} ${gap} ${y1 + 8 * way} ${gap} ${y1 + 34 * way}V${y2 - 34 * way}C${gap} ${y2 - 12 * way} ${x2} ${y2 - 26 * way} ${x2} ${y2}`
+          : `C${x1} ${y1 + (bend || 28)} ${x2} ${y2 - (bend || -28)} ${x2} ${y2}`;
         paths += `<path class="${on ? "on" : ""}" marker-end="url(#${on ? "tip-on" : "tip"})" d="M${x1} ${y1}${route}"/>`;
       }
     }
