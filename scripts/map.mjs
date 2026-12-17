@@ -258,10 +258,10 @@ function client() {
     const shownNeeds = (number) => needs(number).filter((n) => shown(cards.get(n)));
     const before = (number) => {
       if (!reached.has(number)) {
-        // Stored before it is filled, so issues that block each other end the walk.
-        const found = new Set();
+        const found = new Set(shownNeeds(number));
+        // The loop also visits what it adds.
+        for (const n of found) for (const m of shownNeeds(n)) found.add(m);
         reached.set(number, found);
-        for (const n of shownNeeds(number)) for (const m of [n, ...before(n)]) found.add(m);
       }
       return reached.get(number);
     };
