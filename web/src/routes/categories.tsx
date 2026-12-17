@@ -507,7 +507,7 @@ function EditCategory({ category, onDone }: { category: Category; onDone: () => 
           {category.kind === "expense" ? "Expense" : "Income"} category{category.archived && ", archived"}
         </p>
         <NameAndNote name={name} note={note} onName={setName} onNote={setNote} />
-        <BudgetTargetSection category={category} onEdit={setTargetEdit} />
+        <BudgetTargetSection category={category} disabled={pending} onEdit={setTargetEdit} />
         {change.error && (
           <p role="alert" className="text-destructive text-sm">
             {errorMessage(change.error, "Could not save. Check your connection and try again.")}

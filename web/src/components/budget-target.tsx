@@ -20,7 +20,15 @@ function useThisMonth() {
   return todayIn(settings.timeZone).slice(0, 7);
 }
 
-export function BudgetTargetSection({ category, onEdit }: { category: Category; onEdit: (edit: TargetEdit) => void }) {
+export function BudgetTargetSection({
+  category,
+  disabled,
+  onEdit,
+}: {
+  category: Category;
+  disabled: boolean;
+  onEdit: (edit: TargetEdit) => void;
+}) {
   const api = useApi();
   const { data: currencies } = useSuspenseQuery(currenciesQuery(api));
   const { data: versions, isError } = useQuery(budgetTargetVersionsQuery(api, category.id));
@@ -61,6 +69,7 @@ export function BudgetTargetSection({ category, onEdit }: { category: Category; 
               type="button"
               variant="outline"
               className="h-11 px-2"
+              disabled={disabled}
               onClick={() => {
                 onEdit("change");
               }}
@@ -72,6 +81,7 @@ export function BudgetTargetSection({ category, onEdit }: { category: Category; 
                 type="button"
                 variant="outline"
                 className="h-11 px-2"
+                disabled={disabled}
                 onClick={() => {
                   onEdit("end");
                 }}

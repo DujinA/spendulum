@@ -202,6 +202,16 @@ describe("Budget target on the category edit screen", () => {
     expect(screen.getByLabelText("Amount a month")).toHaveValue("500");
   });
 
+  it("offers no target change while the category is being archived", async () => {
+    const { section } = await openCategory("Groceries", { targets: groceriesTargets });
+    server.use(http.patch("*/api/categories/:id", () => new Promise<never>(() => undefined)));
+
+    await press("Archive");
+
+    expect(within(section).getByRole("button", { name: "Change from month…" })).toBeDisabled();
+    expect(within(section).getByRole("button", { name: "No target from month…" })).toBeDisabled();
+  });
+
   it("keeps the form open with the server's reason when a change is refused", async () => {
     const { fake } = await openCategory("Groceries", { targets: groceriesTargets });
 
